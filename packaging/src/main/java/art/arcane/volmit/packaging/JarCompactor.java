@@ -20,6 +20,7 @@ import java.util.Enumeration;
 import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -87,7 +88,8 @@ public final class JarCompactor {
                 if (explicitlyRemoved && entry.isDirectory()) {
                     throw new IOException("Cannot explicitly remove a jar directory: " + entry.getName());
                 }
-                boolean removed = explicitlyRemoved || options.stripDirectories() && entry.isDirectory();
+                boolean removed = explicitlyRemoved || options.stripDirectories() && entry.isDirectory()
+                        || options.removesPrefixOf(entry.getName());
                 if (removed) {
                     copyEntry(input, OutputStream.nullOutputStream(), entry, buffer);
                 } else {
@@ -116,7 +118,8 @@ public final class JarCompactor {
         EntryIdentity originalIdentity = copyEntry(input, source, entry, buffer);
         byte[] original = source.toByteArray();
         byte[] content = transformClass
-                ? LocalVariableStripper.strip(original, options.stripLocalVariables(), options.stripParameterNames())
+                ? LocalVariableStripper.strip(original, options.stripLocalVariables(), options.stripParameterNames(),
+                        options.parameterNameAnnotations())
                 : original;
         EntryIdentity identity = content == original ? originalIdentity : identity(content);
         target.setSize(identity.size());
@@ -189,16 +192,34 @@ public final class JarCompactor {
         }
     }
 
-    public record CompactionOptions(Set<String> removedEntries, boolean stripDirectories, boolean stripLocalVariables,
-                                    boolean stripParameterNames, boolean releaseCompression, Path compressionCache) {
+    /**
+     * @param removedPrefixes entries, directories included, whose names start with one of these are dropped
+     * @param parameterNameAnnotations see {@link LocalVariableStripper#strip}
+     */
+    public record CompactionOptions(Set<String> removedEntries, List<String> removedPrefixes, boolean stripDirectories,
+                                    boolean stripLocalVariables, boolean stripParameterNames,
+                                    Set<String> parameterNameAnnotations, boolean releaseCompression,
+                                    Path compressionCache) {
         public CompactionOptions {
             removedEntries = Set.copyOf(removedEntries);
+            removedPrefixes = List.copyOf(removedPrefixes);
+            parameterNameAnnotations = Set.copyOf(parameterNameAnnotations);
             Objects.requireNonNull(compressionCache, "compressionCache");
         }
 
         public CompactionOptions(Set<String> removedEntries, boolean stripDirectories, boolean stripLocalVariables,
                                  boolean releaseCompression, Path compressionCache) {
-            this(removedEntries, stripDirectories, stripLocalVariables, false, releaseCompression, compressionCache);
+            this(removedEntries, List.of(), stripDirectories, stripLocalVariables, false, Set.of(), releaseCompression,
+                    compressionCache);
+        }
+
+        boolean removesPrefixOf(String name) {
+            for (String prefix : removedPrefixes) {
+                if (name.startsWith(prefix)) {
+                    return true;
+                }
+            }
+            return false;
         }
     }
 

@@ -29,6 +29,8 @@ import java.util.Set;
 public class PluginPackagingPlugin implements Plugin<Project> {
     private static final String SHRINK_PROPERTY = "volmitShrink";
     private static final String SHRINK_VARIABLE = "VOLMIT_SHRINK";
+    /** Build metadata that dependencies carry and nothing reads at runtime. */
+    private static final List<String> REMOVED_PREFIXES = List.of("META-INF/maven/");
 
     @Override
     public void apply(Project project) {
@@ -158,6 +160,7 @@ public class PluginPackagingPlugin implements Plugin<Project> {
             task.getInputs().property("packaging.stripDirectories", policy.isStripDirectories());
             task.getInputs().property("packaging.stripLocalVariables", policy.isStripLocalVariables());
             task.getInputs().property("packaging.stripParameterNames", policy.isStripParameterNames());
+            task.getInputs().property("packaging.parameterNameAnnotations", policy.getParameterNameAnnotations());
             task.getInputs().property("packaging.releaseCompression", policy.isReleaseCompression());
             task.getInputs().property("packaging.prunePrefixes", policy.getPrunePrefixes());
             task.getInputs().property("packaging.keepPrefixes", policy.getKeepPrefixes());
@@ -257,8 +260,9 @@ public class PluginPackagingPlugin implements Plugin<Project> {
             Set<String> removedResources = JarReachability.unusedNativeNoise(artifact, removed);
             Set<String> removedEntries = new HashSet<>(removed);
             removedEntries.addAll(removedResources);
-            JarCompactor.compact(artifact, new JarCompactor.CompactionOptions(removedEntries, policy.isStripDirectories(),
-                    policy.isStripLocalVariables(), policy.isStripParameterNames(), policy.isReleaseCompression(),
+            JarCompactor.compact(artifact, new JarCompactor.CompactionOptions(removedEntries, REMOVED_PREFIXES,
+                    policy.isStripDirectories(), policy.isStripLocalVariables(), policy.isStripParameterNames(),
+                    Set.copyOf(policy.getParameterNameAnnotations()), policy.isReleaseCompression(),
                     libraryCache.toPath().resolve("compression")));
             JarArtifactAudit.write(artifact, policy, mode, report, before, removed, removedResources, shrink);
             task.getLogger().lifecycle("{}: {} -> {} bytes; shrink {} ({} classes, {} tolerated warnings, {} advice classes restored); {} unused dependency classes and {} unused native libraries removed",

@@ -19,6 +19,7 @@ import java.nio.file.attribute.FileTime;
 import java.security.MessageDigest;
 import java.util.Enumeration;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.net.URL;
@@ -298,7 +299,7 @@ public class JarCompactorTest {
 
             try (JarFile archive = new JarFile(artifact)) {
                 assertNotNull(archive.getJarEntry("example/"));
-                assertArrayEquals(LocalVariableStripper.strip(originalClass, true, false),
+                assertArrayEquals(LocalVariableStripper.strip(originalClass, true, false, Set.of()),
                         archive.getInputStream(archive.getJarEntry("example/Fixture.class")).readAllBytes());
                 assertArrayEquals(noLocals,
                         archive.getInputStream(archive.getJarEntry("unchanged/Fixture.class")).readAllBytes());
@@ -318,6 +319,26 @@ public class JarCompactorTest {
     }
 
     @Test
+    public void removesEntriesAndDirectoriesUnderRemovedPrefixes() throws Exception {
+        File artifact = temporaryFolder.resolve("prefixes.jar").toFile();
+        try (JarOutputStream output = new JarOutputStream(new FileOutputStream(artifact))) {
+            output.putNextEntry(new JarEntry("META-INF/maven/"));
+            output.closeEntry();
+            writeEntry(output, "META-INF/maven/group/artifact/pom.xml", "pom ".repeat(512).getBytes(StandardCharsets.UTF_8));
+            writeEntry(output, "META-INF/mavenless.txt", "kept".getBytes(StandardCharsets.UTF_8));
+            writeEntry(output, "example/padding.txt", "padding ".repeat(4096).getBytes(StandardCharsets.UTF_8));
+        }
+
+        JarCompactor.compact(artifact, new CompactionOptions(Set.of(), List.of("META-INF/maven/"), false, false, false,
+                Set.of(), false, temporaryFolder.resolve("compression-cache")));
+
+        try (JarFile archive = new JarFile(artifact)) {
+            assertEquals(List.of("META-INF/mavenless.txt", "example/padding.txt"),
+                    archive.stream().map(JarEntry::getName).toList());
+        }
+    }
+
+    @Test
     public void stripsParameterNamesOnlyWhenRequested() throws Exception {
         byte[] noLocals = LocalVariableStripperTest.fixture(false);
         for (boolean parameterNames : new boolean[]{false, true}) {
@@ -327,11 +348,11 @@ public class JarCompactorTest {
                 writeEntry(output, "example/padding.txt", "padding ".repeat(4096).getBytes(StandardCharsets.UTF_8));
             }
 
-            JarCompactor.compact(artifact, new CompactionOptions(Set.of(), false, false, parameterNames, false,
-                    temporaryFolder.resolve("compression-cache")));
+            JarCompactor.compact(artifact, new CompactionOptions(Set.of(), List.of(), false, false, parameterNames,
+                    Set.of(), false, temporaryFolder.resolve("compression-cache")));
 
             try (JarFile archive = new JarFile(artifact)) {
-                assertArrayEquals(parameterNames ? LocalVariableStripper.strip(noLocals, false, true) : noLocals,
+                assertArrayEquals(parameterNames ? LocalVariableStripper.strip(noLocals, false, true, Set.of()) : noLocals,
                         archive.getInputStream(archive.getJarEntry("example/Fixture.class")).readAllBytes());
             }
         }

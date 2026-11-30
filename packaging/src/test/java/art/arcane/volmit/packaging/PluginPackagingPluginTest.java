@@ -29,6 +29,7 @@ import java.net.URLClassLoader;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Set;
 import java.util.Map;
 import java.util.Random;
 import java.util.stream.Stream;
@@ -64,6 +65,7 @@ class PluginPackagingPluginTest {
             assertNotNull(jar.getEntry("lib/Kept.class"));
             assertNotNull(jar.getEntry("plugin.yml"));
             assertNotNull(jar.getEntry("META-INF/LICENSE"));
+            assertNull(jar.getEntry("owned/"), "directory entries are dropped by default");
             List<String> metadata = new ArrayList<>();
             ClassReader reader = new ClassReader(jar.getInputStream(jar.getEntry("owned/Main.class")));
             reader.accept(new ClassVisitor(Opcodes.ASM9) {
@@ -94,7 +96,8 @@ class PluginPackagingPluginTest {
                     };
                 }
             }, 0);
-            assertTrue(metadata.containsAll(List.of("Main.java", "count", "line")), metadata.toString());
+            assertTrue(metadata.containsAll(List.of("Main.java", "line")), metadata.toString());
+            assertFalse(metadata.contains("count"), metadata.toString());
             assertFalse(metadata.contains("local"));
         }
         assertTrue(Files.readString(directory.resolve("build/reports/packaging/distribution-shrink-usage.txt"))
@@ -322,7 +325,8 @@ class PluginPackagingPluginTest {
             byte[] packaged = jar.getInputStream(entry).readAllBytes();
             List<Integer> packagedFrames = frames(packaged);
             assertFalse(packagedFrames.contains(Opcodes.F_CHOP), packagedFrames.toString());
-            assertArrayEquals(compiled, packaged);
+            assertArrayEquals(LocalVariableStripper.strip(compiled, true, true,
+                    Set.of(PackagingArtifact.DIRECTOR_PARAMETER)), packaged);
             assertNotNull(jar.getEntry("owned/Hooks.class"));
         }
         Path reports = directory.resolve("build/reports/packaging");

@@ -26,6 +26,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.zip.ZipFile;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
@@ -40,7 +41,7 @@ class LocalVariableStripperTest {
     void preservesInstructionsAnnotationsParametersAndSourceLocations() throws Exception {
         byte[] original = fixture(true);
 
-        byte[] stripped = LocalVariableStripper.strip(original, true, false);
+        byte[] stripped = LocalVariableStripper.strip(original, true, false, Set.of());
 
         assertTrue(stripped.length < original.length);
         assertEquals(metadata(original), metadata(stripped));
@@ -65,14 +66,14 @@ class LocalVariableStripperTest {
             assertEquals("Fixture.java", failure.getCause().getStackTrace()[0].getFileName());
             assertEquals(42, failure.getCause().getStackTrace()[0].getLineNumber());
         }
-        assertSame(stripped, LocalVariableStripper.strip(stripped, true, false));
+        assertSame(stripped, LocalVariableStripper.strip(stripped, true, false, Set.of()));
     }
 
     @Test
     void returnsOriginalBytesForClassesWithoutLocalTables() throws Exception {
         byte[] original = fixture(false);
 
-        assertSame(original, LocalVariableStripper.strip(original, true, false));
+        assertSame(original, LocalVariableStripper.strip(original, true, false, Set.of()));
     }
 
     @Test
@@ -83,7 +84,7 @@ class LocalVariableStripperTest {
         writer.visitEnd();
         byte[] original = writer.toByteArray();
 
-        assertSame(original, LocalVariableStripper.strip(original, true, false));
+        assertSame(original, LocalVariableStripper.strip(original, true, false, Set.of()));
     }
 
     @Test
@@ -99,7 +100,7 @@ class LocalVariableStripperTest {
         byte[] original = writer.toByteArray();
         assertTrue(new String(original, StandardCharsets.ISO_8859_1).contains("LocalVariableTypeTable"));
 
-        byte[] stripped = LocalVariableStripper.strip(original, true, false);
+        byte[] stripped = LocalVariableStripper.strip(original, true, false, Set.of());
 
         assertFalse(new String(stripped, StandardCharsets.ISO_8859_1).contains("LocalVariableTypeTable"));
         assertEquals(metadata(original), metadata(stripped));
@@ -111,12 +112,12 @@ class LocalVariableStripperTest {
             byte[] original = fixture(true, location);
             byte[] unchanged = original.clone();
 
-            IOException failure = assertThrows(IOException.class, () -> LocalVariableStripper.strip(original, true, false));
+            IOException failure = assertThrows(IOException.class, () -> LocalVariableStripper.strip(original, true, false, Set.of()));
 
             assertTrue(failure.getMessage().contains("PrivatePayload"));
             assertArrayEquals(unchanged, original);
             byte[] noLocals = fixture(false, location);
-            assertSame(noLocals, LocalVariableStripper.strip(noLocals, true, false));
+            assertSame(noLocals, LocalVariableStripper.strip(noLocals, true, false, Set.of()));
         }
     }
 
@@ -145,7 +146,7 @@ class LocalVariableStripperTest {
         }
         assertTrue(localCount(original) > 0, "the shrunk fixture must still carry local variable tables");
 
-        byte[] stripped = LocalVariableStripper.strip(original, true, false);
+        byte[] stripped = LocalVariableStripper.strip(original, true, false, Set.of());
 
         List<String> before = constantPool(original);
         List<String> after = constantPool(stripped);
@@ -179,7 +180,7 @@ class LocalVariableStripperTest {
             original = zip.getInputStream(zip.getEntry("fixture/Wide.class")).readAllBytes();
         }
 
-        byte[] stripped = LocalVariableStripper.strip(original, true, false);
+        byte[] stripped = LocalVariableStripper.strip(original, true, false, Set.of());
 
         assertEquals(0, localCount(stripped));
         Method values = new FixtureLoader().define(stripped).getMethod("values");
@@ -190,20 +191,36 @@ class LocalVariableStripperTest {
     void dropsParameterNamesOnlyWhenAsked() throws Exception {
         byte[] original = fixture(false);
 
-        byte[] stripped = LocalVariableStripper.strip(original, false, true);
+        byte[] stripped = LocalVariableStripper.strip(original, false, true, Set.of());
 
-        assertSame(original, LocalVariableStripper.strip(original, false, false));
+        assertSame(original, LocalVariableStripper.strip(original, false, false, Set.of()));
         Method method = new FixtureLoader().define(stripped).getMethod("echo", List.class);
         assertFalse(method.getParameters()[0].isNamePresent());
         assertTrue(method.isAnnotationPresent(RuntimeMarker.class));
         List<String> input = List.of("retained");
         assertSame(input, method.invoke(null, input));
-        assertSame(stripped, LocalVariableStripper.strip(stripped, true, true));
+        assertSame(stripped, LocalVariableStripper.strip(stripped, true, true, Set.of()));
+    }
+
+    @Test
+    void keepsParameterNamesOnMethodsWithNamingAnnotations() throws Exception {
+        byte[] original = fixture(false);
+        String marker = Type.getInternalName(RuntimeMarker.class);
+
+        assertSame(original, LocalVariableStripper.strip(original, false, true, Set.of(marker)));
+        assertSame(original, LocalVariableStripper.strip(original, false, true,
+                Set.of(marker.substring(marker.indexOf("packaging/") + "packaging/".length()))));
+        byte[] stripped = LocalVariableStripper.strip(original, false, true, Set.of("director/annotations/Param"));
+        assertFalse(new FixtureLoader().define(stripped).getMethod("echo", List.class).getParameters()[0].isNamePresent());
+        byte[] named = LocalVariableStripper.strip(fixture(true), true, true, Set.of(marker));
+        Method method = new FixtureLoader().define(named).getMethod("echo", List.class);
+        assertEquals("value", method.getParameters()[0].getName());
+        assertEquals(0, localCount(named));
     }
 
     @Test
     void rejectsMalformedClasses() {
-        assertThrows(IOException.class, () -> LocalVariableStripper.strip(new byte[]{1, 2, 3}, true, false));
+        assertThrows(IOException.class, () -> LocalVariableStripper.strip(new byte[]{1, 2, 3}, true, false, Set.of()));
     }
 
     static byte[] fixture(boolean locals) {

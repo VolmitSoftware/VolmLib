@@ -1,6 +1,10 @@
 package art.arcane.volmit.packaging;
 
+import org.objectweb.asm.AnnotationVisitor;
 import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.ClassVisitor;
+import org.objectweb.asm.MethodVisitor;
+import org.objectweb.asm.Opcodes;
 import proguard.classfile.Clazz;
 import proguard.classfile.Member;
 import proguard.classfile.Method;
@@ -23,6 +27,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.Set;
 
@@ -34,10 +39,18 @@ public final class LocalVariableStripper {
     private LocalVariableStripper() {
     }
 
-    public static byte[] strip(byte[] original, boolean localVariables, boolean parameterNames) throws IOException {
+    /**
+     * Removes local variable tables and, when {@code parameterNames} is set, MethodParameters tables. A method keeps its
+     * parameter names when one of its parameters carries an annotation named in {@code parameterNameAnnotations}: an
+     * internal class name or its trailing path segments, such as {@code director/annotations/Param}.
+     */
+    public static byte[] strip(byte[] original, boolean localVariables, boolean parameterNames,
+                               Set<String> parameterNameAnnotations) throws IOException {
         try {
             ClassReader reader = new ClassReader(original);
-            if (!carriesTables(reader, original.length, localVariables, parameterNames)) {
+            Set<String> namedMethods = parameterNames && !parameterNameAnnotations.isEmpty()
+                    ? namedMethods(reader, parameterNameAnnotations) : Set.of();
+            if (!carriesTables(reader, original.length, localVariables, parameterNames, namedMethods)) {
                 return original;
             }
             ProgramClass type = new ProgramClass();
@@ -47,7 +60,7 @@ public final class LocalVariableStripper {
                 throw new IOException("Cannot rewrite debug metadata in " + reader.getClassName()
                         + " with unknown attributes: " + unknownAttributes);
             }
-            type.methodsAccept(new TableRemover(localVariables, parameterNames));
+            type.methodsAccept(new TableRemover(localVariables, parameterNames, namedMethods));
             // The ProGuard shrink leaves pools in this order; it compresses better than javac's or ASM's.
             type.accept(new ConstantPoolShrinker());
             type.accept(new ConstantPoolSorter());
@@ -76,8 +89,39 @@ public final class LocalVariableStripper {
         return names;
     }
 
-    private static boolean carriesTables(ClassReader reader, int length, boolean localVariables, boolean parameterNames)
-            throws IOException {
+    /** Name plus descriptor of every method that has a MethodParameters table and an annotated parameter that keeps it. */
+    private static Set<String> namedMethods(ClassReader reader, Set<String> annotations) {
+        Set<String> named = new HashSet<>();
+        reader.accept(new ClassVisitor(Opcodes.ASM9) {
+            @Override
+            public MethodVisitor visitMethod(int access, String name, String descriptor, String signature,
+                                             String[] exceptions) {
+                String key = name + descriptor;
+                return new MethodVisitor(Opcodes.ASM9) {
+                    @Override
+                    public AnnotationVisitor visitParameterAnnotation(int parameter, String annotation, boolean visible) {
+                        if (namesParameters(annotation, annotations)) {
+                            named.add(key);
+                        }
+                        return null;
+                    }
+                };
+            }
+        }, ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+        return named;
+    }
+
+    private static boolean namesParameters(String descriptor, Set<String> annotations) {
+        for (String annotation : annotations) {
+            if (descriptor.equals("L" + annotation + ";") || descriptor.endsWith("/" + annotation + ";")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean carriesTables(ClassReader reader, int length, boolean localVariables, boolean parameterNames,
+                                         Set<String> namedMethods) throws IOException {
         char[] characters = new char[reader.getMaxStringLength()];
         int position = reader.header + 6;
         position += 2 + reader.readUnsignedShort(position) * 2;
@@ -89,12 +133,13 @@ public final class LocalVariableStripper {
         int methods = reader.readUnsignedShort(position);
         position += 2;
         for (int method = 0; method < methods; method++) {
+            String key = reader.readUTF8(position + 2, characters) + reader.readUTF8(position + 4, characters);
             int attributes = reader.readUnsignedShort(position + 6);
             position += 8;
             for (int attribute = 0; attribute < attributes; attribute++) {
                 int end = attributeEnd(reader, position, length);
                 String name = reader.readUTF8(position, characters);
-                if (parameterNames && PARAMETERS.equals(name)
+                if (parameterNames && PARAMETERS.equals(name) && !namedMethods.contains(key)
                         || localVariables && "Code".equals(name)
                         && codeHasLocalTables(reader, position + 6, end, characters)) {
                     return true;
@@ -152,14 +197,15 @@ public final class LocalVariableStripper {
         }
     }
 
-    private record TableRemover(boolean localVariables, boolean parameterNames) implements MemberVisitor, AttributeVisitor {
+    private record TableRemover(boolean localVariables, boolean parameterNames, Set<String> namedMethods)
+            implements MemberVisitor, AttributeVisitor {
         @Override
         public void visitAnyMember(Clazz owner, Member member) {
         }
 
         @Override
         public void visitProgramMethod(ProgramClass owner, ProgramMethod method) {
-            if (parameterNames) {
+            if (parameterNames && !namedMethods.contains(method.getName(owner) + method.getDescriptor(owner))) {
                 deleteAll(new AttributesEditor(owner, method, false), PARAMETERS);
             }
             if (localVariables) {

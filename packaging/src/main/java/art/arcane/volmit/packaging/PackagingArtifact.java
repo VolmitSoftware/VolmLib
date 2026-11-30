@@ -23,6 +23,8 @@ import java.util.Map;
 
 public class PackagingArtifact implements Named {
     public static final long SPIGOT_CAP_BYTES = 7_500_000L;
+    /** Director reads compiled parameter names of command methods whose parameters carry {@code @Param}. */
+    public static final String DIRECTOR_PARAMETER = "director/annotations/Param";
 
     private final String name;
     private final ConfigurableFileCollection shrinkLibraries;
@@ -33,9 +35,10 @@ public class PackagingArtifact implements Named {
     private Integer packedMaximumBootstrapClasses;
     private boolean modded;
     private boolean shrink = true;
-    private boolean stripDirectories;
-    private boolean stripLocalVariables;
-    private boolean stripParameterNames;
+    private Boolean stripDirectories;
+    private boolean stripLocalVariables = true;
+    private boolean stripParameterNames = true;
+    private List<String> parameterNameAnnotations = List.of(DIRECTOR_PARAMETER);
     private boolean packed;
     private boolean intermediate;
     private List<String> packedEntrypoints = new ArrayList<>();
@@ -112,8 +115,9 @@ public class PackagingArtifact implements Named {
         this.shrink = shrink;
     }
 
+    /** Directory entries are dropped by default except from mod jars, whose loaders may list package directories. */
     public boolean isStripDirectories() {
-        return stripDirectories;
+        return stripDirectories != null ? stripDirectories : !modded;
     }
 
     public void setStripDirectories(boolean stripDirectories) {
@@ -132,8 +136,27 @@ public class PackagingArtifact implements Named {
         return stripParameterNames;
     }
 
+    /**
+     * By default only methods with an annotation from {@link #getParameterNameAnnotations()} keep their compiled
+     * parameter names. {@code true} drops every name, {@code false} keeps every name.
+     */
     public void setStripParameterNames(boolean stripParameterNames) {
         this.stripParameterNames = stripParameterNames;
+        if (stripParameterNames) {
+            this.parameterNameAnnotations = List.of();
+        }
+    }
+
+    /**
+     * Annotations that keep a method's compiled parameter names when {@link #isStripParameterNames()} is set; empty
+     * drops every name. Each value is an internal class name or its trailing path segments.
+     */
+    public List<String> getParameterNameAnnotations() {
+        return parameterNameAnnotations;
+    }
+
+    public void setParameterNameAnnotations(List<String> parameterNameAnnotations) {
+        this.parameterNameAnnotations = List.copyOf(parameterNameAnnotations);
     }
 
     public boolean isReleaseCompression() {

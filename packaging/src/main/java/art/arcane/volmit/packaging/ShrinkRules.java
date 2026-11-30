@@ -106,7 +106,8 @@ public final class ShrinkRules {
         }
         lines.addAll(OPTIONS);
         lines.add("-keepattributes " + KEPT_ATTRIBUTES
-                + (request.policy().isStripParameterNames() ? "" : ",MethodParameters"));
+                + (request.policy().isStripParameterNames() && request.policy().getParameterNameAnnotations().isEmpty()
+                ? "" : ",MethodParameters"));
         lines.add("-printmapping " + quote(request.report("mapping")));
         lines.add("-printseeds " + quote(request.report("seeds")));
         lines.add("-printusage " + quote(request.report("usage")));
