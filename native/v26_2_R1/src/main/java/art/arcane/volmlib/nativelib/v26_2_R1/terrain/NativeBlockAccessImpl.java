@@ -4,6 +4,7 @@ import art.arcane.volmlib.nativelib.common.block.GroundSurvival;
 import art.arcane.volmlib.nativelib.terrain.BiomeColor;
 import art.arcane.volmlib.nativelib.terrain.BlockProperty;
 import art.arcane.volmlib.nativelib.terrain.NativeBlockAccess;
+import art.arcane.volmlib.nativelib.terrain.SurvivalAnswer;
 import art.arcane.volmlib.nativelib.terrain.TileWriteScheduler;
 import art.arcane.volmlib.util.collection.KList;
 import art.arcane.volmlib.util.collection.KMap;
@@ -336,8 +337,11 @@ public class NativeBlockAccessImpl extends NativeChunkAccessImpl implements Nati
     }
 
     @Override
-    public boolean canSurviveOn(BlockData plant, BlockData ground) {
-        return groundSurvival.canSurviveOn(((CraftBlockData) plant).getState(), ((CraftBlockData) ground).getState());
+    public SurvivalAnswer canSurviveOn(BlockData plant, BlockData ground) {
+        if (!(plant instanceof CraftBlockData serverPlant) || !(ground instanceof CraftBlockData serverGround)) {
+            return SurvivalAnswer.UNANSWERED;
+        }
+        return groundSurvival.canSurviveOn(serverPlant.getState(), serverGround.getState());
     }
 
     @Override

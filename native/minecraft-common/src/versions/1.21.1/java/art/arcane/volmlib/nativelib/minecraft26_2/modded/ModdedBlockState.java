@@ -18,12 +18,12 @@
 
 package art.arcane.volmlib.nativelib.minecraft26_2.modded;
 
+import art.arcane.volmlib.nativelib.common.block.GroundSurvival;
 import art.arcane.volmlib.nativelib.terrain.BlockStateKey;
 import art.arcane.volmlib.nativelib.terrain.NativeBlockState;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.commands.arguments.blocks.BlockStateParser;
 import net.minecraft.tags.BlockTags;
-import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.Property;
 
@@ -285,16 +285,11 @@ public final class ModdedBlockState implements NativeBlockState {
     @Override
     public boolean canPlaceOnto(NativeBlockState onto) {
         BlockState ground = (BlockState) onto.nativeHandle();
-        if (ground.isAir() || isDeadBushOnGrass(ground)) {
-            return false;
-        }
-        return GROUND_SURVIVAL.canSurviveOn(state, ground);
-    }
-
-    // Vanilla allows this, but packs mix dead bushes with other plants for their sandy patches, and blacklisting grass
-    // on such a decorator would take the other plants off the grass too.
-    private boolean isDeadBushOnGrass(BlockState ground) {
-        return state.is(Blocks.DEAD_BUSH) && ground.is(Blocks.GRASS_BLOCK);
+        return switch (GROUND_SURVIVAL.canSurviveOn(state, ground)) {
+            case SURVIVES -> true;
+            case FAILS -> false;
+            case UNANSWERED -> NativeBlockProperties.canPlaceOnto(state.getBlock(), ground.getBlock());
+        };
     }
 
     @Override

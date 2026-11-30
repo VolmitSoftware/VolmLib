@@ -37,11 +37,11 @@ public interface NativeBlockAccess extends NativeChunkAccess {
     KMap<Material, List<BlockProperty>> getBlockProperties();
 
     /**
-     * Whether the server's own canSurvive rule lets {@code plant} stand on {@code ground}. Bindings that cannot ask
-     * the server let every plant stand, the same answer a rule that fails to answer gives.
+     * What the server's own canSurvive rule says about {@code plant} standing on {@code ground}. Bindings that cannot
+     * ask the server leave it unanswered, the same answer a rule that fails gives.
      */
-    default boolean canSurviveOn(BlockData plant, BlockData ground) {
-        return true;
+    default SurvivalAnswer canSurviveOn(BlockData plant, BlockData ground) {
+        return SurvivalAnswer.UNANSWERED;
     }
 
     /** Drops the canSurviveOn answers remembered so far, which a resource reload may have changed. */
