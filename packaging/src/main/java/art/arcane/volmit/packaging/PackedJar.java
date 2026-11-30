@@ -1,5 +1,6 @@
 package art.arcane.volmit.packaging;
 
+import art.arcane.volmit.packaging.runtime.RuntimeContainer;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import org.apache.commons.compress.archivers.zip.Zip64Mode;
@@ -62,6 +63,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.jar.JarEntry;
+import java.util.jar.JarFile;
 import java.util.jar.JarOutputStream;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -92,6 +94,7 @@ public abstract class PackedJar extends DefaultTask {
         getPayloadOnlyPrefixes().convention(List.of());
         getRequiredEntries().convention(List.of());
         getReleaseCompression().convention(PackagingMode.releaseCompression(getProject().getProviders()));
+        getCompactPayload().convention(false);
         getNativeArtifacts().convention(Map.of());
         getNativeManifestPath().convention("META-INF/volmit/native-runtime.properties");
         getNativeResourceDirectory().convention("META-INF/volmit/native/");
@@ -125,6 +128,9 @@ public abstract class PackedJar extends DefaultTask {
     public abstract Property<Boolean> getReleaseCompression();
 
     @Input
+    public abstract Property<Boolean> getCompactPayload();
+
+    @Input
     public abstract Property<String> getNativeManifestPath();
 
     @Input
@@ -156,7 +162,8 @@ public abstract class PackedJar extends DefaultTask {
                 new NativeOptions(getNativeArtifacts().get(), getNativeManifestPath().get(), getNativeResourceDirectory().get()),
                 getMaximumBytes().getOrNull(), getMaximumBootstrapClasses().getOrNull(),
                 getProject().getGradle().getGradleUserHomeDir().toPath().resolve("caches/volmit-packaging/compression"),
-                getPayloadOnlyPrefixes().get(), getRequiredEntries().get(), getReleaseCompression().get());
+                getPayloadOnlyPrefixes().get(), getRequiredEntries().get(), getReleaseCompression().get(),
+                getCompactPayload().get());
         PackResult result = writePackedJar(source, output, bootstrap, options);
         getLogger().lifecycle("{}: selected {} ({} -> {} bytes); {} bootstrap classes ({} bytes) retained",
                 output.getFileName(), result.compressed() ? "XZ" : "ordinary jar", result.ordinaryBytes(),
@@ -184,7 +191,7 @@ public abstract class PackedJar extends DefaultTask {
     static PackResult writePackedJar(Path source, Path output, Map<String, byte[]> bootstrap, PackOptions options)
             throws IOException, NoSuchAlgorithmException {
         Map<String, byte[]> contents = readJar(source);
-        if (contents.containsKey(PAYLOAD)) {
+        if (contents.containsKey(PAYLOAD) || contents.containsKey(RuntimeContainer.ENTRY)) {
             throw new IOException("Archive already contains an XZ runtime: " + source);
         }
         if (!options.natives().artifacts().isEmpty()) {
@@ -250,11 +257,6 @@ public abstract class PackedJar extends DefaultTask {
         }
         contents.putAll(relocated);
         validatePayloadOnlyPrefixes(contents, options);
-        byte[] payload = writeJar(contents, true);
-        if (payload.length > MAXIMUM_RUNTIME_BYTES) {
-            throw new IOException("Embedded runtime exceeds " + MAXIMUM_RUNTIME_BYTES + " byte limit: " + payload.length);
-        }
-        byte[] compressed = compressRuntime(payload, options.releaseCompression());
         Map<String, byte[]> outer = new TreeMap<>();
         for (Map.Entry<String, byte[]> entry : contents.entrySet()) {
             if (!options.natives().artifacts().isEmpty()
@@ -272,7 +274,19 @@ public abstract class PackedJar extends DefaultTask {
             }
         }
         outer.putAll(relocated);
-        outer.put(PAYLOAD, compressed);
+        byte[] payload;
+        if (options.compactPayload()) {
+            TreeMap<String, byte[]> blob = new TreeMap<>(contents);
+            blob.keySet().removeAll(outer.keySet());
+            payload = RuntimeContainer.encode(blob);
+        } else {
+            payload = writeJar(contents, true);
+        }
+        if (payload.length > MAXIMUM_RUNTIME_BYTES) {
+            throw new IOException("Embedded runtime exceeds " + MAXIMUM_RUNTIME_BYTES + " byte limit: " + payload.length);
+        }
+        byte[] compressed = compressRuntime(payload, options.releaseCompression());
+        outer.put(options.compactPayload() ? RuntimeContainer.ENTRY : PAYLOAD, compressed);
         String hash = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(payload));
         String metadata = "pluginName=" + descriptor.pluginName() + "\nsha256=" + hash + "\n";
         outer.put(METADATA, metadata.getBytes(StandardCharsets.UTF_8));
@@ -282,6 +296,9 @@ public abstract class PackedJar extends DefaultTask {
             if (optimized.length < packed.length) {
                 packed = optimized;
             }
+        }
+        if (options.compactPayload()) {
+            verifyCompactRuntime(packed, contents, hash, output);
         }
         boolean compressedRuntime = packed.length < ordinary.length;
         byte[] selected = compressedRuntime ? packed : ordinary;
@@ -299,6 +316,61 @@ public abstract class PackedJar extends DefaultTask {
         Files.write(output, selected);
         return new PackResult(bootstrapClasses, bootstrapBytes, descriptor.entrypoints(), compressedRuntime,
                 ordinary.length);
+    }
+
+    /** Rebuilds the runtime the way the plugin will on first start and requires exactly the packed contents back. */
+    private static void verifyCompactRuntime(byte[] packed, Map<String, byte[]> contents, String hash, Path output)
+            throws IOException {
+        Files.createDirectories(output.toAbsolutePath().getParent());
+        Path temporary = Files.createTempFile(output.toAbsolutePath().getParent(), "packed-", ".jar");
+        try {
+            Files.write(temporary, packed);
+            Map<String, byte[]> restored = readRuntime(temporary);
+            if (!restored.keySet().equals(contents.keySet())) {
+                throw new IOException("Compact runtime does not rebuild the packed entries");
+            }
+            for (Map.Entry<String, byte[]> entry : contents.entrySet()) {
+                if (!Arrays.equals(entry.getValue(), restored.get(entry.getKey()))) {
+                    throw new IOException("Compact runtime changed entry: " + entry.getKey());
+                }
+            }
+        } finally {
+            Files.deleteIfExists(temporary);
+        }
+    }
+
+    /** Every entry the runtime jar of {@code packedJar} holds, from either payload format. */
+    public static Map<String, byte[]> readRuntime(Path packedJar) throws IOException {
+        Map<String, byte[]> runtime = new TreeMap<>();
+        try (JarFile jar = new JarFile(packedJar.toFile(), false)) {
+            Properties metadata = new Properties();
+            ZipEntry metadataEntry = jar.getEntry(METADATA);
+            if (metadataEntry == null) {
+                throw new IOException("Missing embedded runtime metadata: " + packedJar);
+            }
+            try (InputStream input = jar.getInputStream(metadataEntry)) {
+                metadata.load(input);
+            }
+            ZipEntry container = jar.getEntry(RuntimeContainer.ENTRY);
+            if (container != null) {
+                try (InputStream input = new XZInputStream(jar.getInputStream(container))) {
+                    RuntimeContainer.read(input, jar, metadata.getProperty("sha256", ""), runtime::put);
+                }
+                return runtime;
+            }
+            ZipEntry legacy = jar.getEntry(PAYLOAD);
+            if (legacy == null) {
+                throw new IOException("Missing embedded runtime payload: " + packedJar);
+            }
+            try (ZipInputStream input = new ZipInputStream(new XZInputStream(jar.getInputStream(legacy)))) {
+                for (ZipEntry entry = input.getNextEntry(); entry != null; entry = input.getNextEntry()) {
+                    if (!entry.isDirectory()) {
+                        runtime.put(entry.getName(), input.readAllBytes());
+                    }
+                }
+            }
+        }
+        return runtime;
     }
 
     private static byte[] compressRuntime(byte[] payload, boolean releaseCompression) throws IOException {
@@ -356,7 +428,7 @@ public abstract class PackedJar extends DefaultTask {
             jar.setCreateUnicodeExtraFields(ZipArchiveOutputStream.UnicodeExtraFieldPolicy.NEVER);
             for (Map.Entry<String, byte[]> entry : contents.entrySet()) {
                 byte[] content = entry.getValue();
-                boolean stored = entry.getKey().equals(PAYLOAD);
+                boolean stored = entry.getKey().equals(PAYLOAD) || entry.getKey().equals(RuntimeContainer.ENTRY);
                 byte[] compressed = stored ? content : deflater.compress(content);
                 CRC32 crc = new CRC32();
                 crc.update(content);
@@ -767,7 +839,7 @@ public abstract class PackedJar extends DefaultTask {
             for (Map.Entry<String, byte[]> entry : contents.entrySet()) {
                 JarEntry zipEntry = new JarEntry(entry.getKey());
                 zipEntry.setTime(0L);
-                if (stored || entry.getKey().equals(PAYLOAD)) {
+                if (stored || entry.getKey().equals(PAYLOAD) || entry.getKey().equals(RuntimeContainer.ENTRY)) {
                     CRC32 crc = new CRC32();
                     crc.update(entry.getValue());
                     zipEntry.setMethod(ZipEntry.STORED);
@@ -791,7 +863,7 @@ public abstract class PackedJar extends DefaultTask {
 
     record PackOptions(List<String> entrypoints, List<String> jarAccessors, NativeOptions natives, Long maximumBytes,
                        Integer maximumBootstrapClasses, Path compressionCache, List<String> payloadOnlyPrefixes,
-                       List<String> requiredEntries, boolean releaseCompression) {
+                       List<String> requiredEntries, boolean releaseCompression, boolean compactPayload) {
     }
 
     record NativeOptions(Map<String, File> artifacts, String manifestPath, String resourceDirectory) {

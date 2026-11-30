@@ -1,0 +1,270 @@
+package art.arcane.volmit.packaging.runtime;
+
+import java.io.BufferedOutputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.security.DigestInputStream;
+import java.security.DigestOutputStream;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.SortedMap;
+import java.util.jar.JarEntry;
+import java.util.jar.JarFile;
+import java.util.zip.CRC32;
+
+/**
+ * The compact runtime payload: one name table, then every entry's bytes, with no zip headers, and without the entries
+ * the outer jar already holds. The runtime rebuilds an ordinary stored jar from it and those outer entries on first
+ * start, so the loaded jar holds exactly what the packer started from.
+ */
+public final class RuntimeContainer {
+    public static final String ENTRY = "META-INF/volmit/runtime.xz";
+    private static final String LEGACY_ENTRY = "META-INF/volmit/runtime.jar.xz";
+    private static final String METADATA = "META-INF/volmit/runtime.properties";
+    private static final int MAGIC = 0x56504B31;
+    private static final int MAXIMUM_ENTRIES = 0xFFFF;
+    private static final long MAXIMUM_BYTES = 256L * 1024 * 1024;
+
+    private RuntimeContainer() {
+    }
+
+    /** Encodes {@code entries} in name order; the packer XZ-compresses the result. */
+    public static byte[] encode(SortedMap<String, byte[]> entries) throws IOException {
+        if (entries.size() > MAXIMUM_ENTRIES) {
+            throw new IOException("Embedded runtime has more than " + MAXIMUM_ENTRIES + " entries");
+        }
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (DataOutputStream output = new DataOutputStream(bytes)) {
+            output.writeInt(MAGIC);
+            output.writeInt(entries.size());
+            for (Map.Entry<String, byte[]> entry : entries.entrySet()) {
+                requireName(entry.getKey());
+                output.writeUTF(entry.getKey());
+                output.writeInt(entry.getValue().length);
+            }
+            for (byte[] content : entries.values()) {
+                output.write(content);
+            }
+        }
+        return bytes.toByteArray();
+    }
+
+    /** Whether {@code jar} was fully written by {@link #restore}: its digest file matches its bytes. */
+    public static boolean reusable(Path jar) throws IOException {
+        Path digestFile = digestFile(jar);
+        if (!Files.isRegularFile(jar) || !Files.isRegularFile(digestFile) || Files.size(jar) > MAXIMUM_BYTES
+                || Files.size(digestFile) != 64) {
+            return false;
+        }
+        MessageDigest digest = digest();
+        try (InputStream input = new DigestInputStream(Files.newInputStream(jar), digest)) {
+            input.transferTo(OutputStream.nullOutputStream());
+        }
+        return HexFormat.of().formatHex(digest.digest())
+                .equals(new String(Files.readAllBytes(digestFile), StandardCharsets.US_ASCII));
+    }
+
+    /**
+     * Writes the runtime jar to {@code target} from the decompressed {@code container} and the entries of {@code outer}.
+     * Nothing is moved into place unless the container's SHA-256 equals {@code expectedHash}.
+     */
+    public static void restore(InputStream container, JarFile outer, Path target, String expectedHash) throws IOException {
+        Files.createDirectories(target.toAbsolutePath().getParent());
+        Path temporary = Files.createTempFile(target.toAbsolutePath().getParent(), ".runtime-", ".jar");
+        Path temporaryDigest = Files.createTempFile(target.toAbsolutePath().getParent(), ".runtime-", ".sha256");
+        try {
+            String jarHash;
+            try (OutputStream file = new BufferedOutputStream(Files.newOutputStream(temporary), 65536)) {
+                StoredJar jar = new StoredJar(file);
+                read(container, outer, expectedHash, jar);
+                jarHash = jar.finish();
+            }
+            Files.writeString(temporaryDigest, jarHash, StandardCharsets.US_ASCII);
+            Files.move(temporary, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            Files.move(temporaryDigest, digestFile(target), StandardCopyOption.ATOMIC_MOVE,
+                    StandardCopyOption.REPLACE_EXISTING);
+        } finally {
+            Files.deleteIfExists(temporary);
+            Files.deleteIfExists(temporaryDigest);
+        }
+    }
+
+    /**
+     * Calls {@code sink} for every runtime entry: the container's entries in order, then the outer jar's entries in
+     * name order, skipping the payload, its metadata and any name the container already holds. The checksum is checked
+     * after the container's entries and before the outer ones; on failure the caller must discard what it received.
+     */
+    public static void read(InputStream container, JarFile outer, String expectedHash, EntrySink sink) throws IOException {
+        MessageDigest digest = digest();
+        DataInputStream input = new DataInputStream(new DigestInputStream(container, digest));
+        if (input.readInt() != MAGIC) {
+            throw new IOException("Embedded runtime container has an unknown format");
+        }
+        int count = input.readInt();
+        if (count < 0 || count > MAXIMUM_ENTRIES) {
+            throw new IOException("Embedded runtime container has an invalid entry count");
+        }
+        List<String> names = new ArrayList<>(count);
+        int[] sizes = new int[count];
+        Set<String> seen = new HashSet<>();
+        long total = 0;
+        for (int index = 0; index < count; index++) {
+            String name = input.readUTF();
+            requireName(name);
+            if (!seen.add(name)) {
+                throw new IOException("Embedded runtime container repeats an entry: " + name);
+            }
+            names.add(name);
+            sizes[index] = input.readInt();
+            total += sizes[index];
+            if (sizes[index] < 0 || total > MAXIMUM_BYTES) {
+                throw new IOException("Embedded runtime exceeds the size limit");
+            }
+        }
+        for (int index = 0; index < count; index++) {
+            byte[] content = input.readNBytes(sizes[index]);
+            if (content.length != sizes[index]) {
+                throw new IOException("Embedded runtime container is truncated");
+            }
+            sink.accept(names.get(index), content);
+        }
+        if (input.read() != -1) {
+            throw new IOException("Embedded runtime container has trailing data");
+        }
+        if (!HexFormat.of().formatHex(digest.digest()).equals(expectedHash)) {
+            throw new IOException("Embedded runtime checksum does not match");
+        }
+        List<String> outerNames = new ArrayList<>();
+        for (JarEntry entry : outer.stream().toList()) {
+            String name = entry.getName();
+            if (!entry.isDirectory() && !seen.contains(name) && !name.equals(ENTRY) && !name.equals(LEGACY_ENTRY)
+                    && !name.equals(METADATA)) {
+                outerNames.add(name);
+            }
+        }
+        outerNames.sort(null);
+        for (String name : outerNames) {
+            try (InputStream entry = outer.getInputStream(outer.getJarEntry(name))) {
+                sink.accept(name, entry.readNBytes((int) MAXIMUM_BYTES));
+            }
+        }
+    }
+
+    private static void requireName(String name) throws IOException {
+        if (name.isEmpty() || name.startsWith("/") || name.endsWith("/") || name.contains("\\")
+                || name.equals("..") || name.startsWith("../") || name.contains("/../") || name.endsWith("/..")) {
+            throw new IOException("Embedded runtime container has an unsafe entry name: " + name);
+        }
+    }
+
+    private static Path digestFile(Path jar) {
+        return jar.resolveSibling(jar.getFileName() + ".sha256");
+    }
+
+    private static MessageDigest digest() {
+        try {
+            return MessageDigest.getInstance("SHA-256");
+        } catch (NoSuchAlgorithmException failure) {
+            throw new IllegalStateException("SHA-256 is unavailable", failure);
+        }
+    }
+
+    @FunctionalInterface
+    public interface EntrySink {
+        void accept(String name, byte[] content) throws IOException;
+    }
+
+    /** A zip of stored entries with fixed timestamps, written without java.util.zip so its bytes never vary. */
+    private static final class StoredJar implements EntrySink {
+        private static final int DOS_DATE = 0x21;
+        private static final int UTF8_NAMES = 0x0800;
+        private final DigestOutputStream output;
+        private final ByteArrayOutputStream directory = new ByteArrayOutputStream();
+        private long offset;
+        private int entries;
+
+        StoredJar(OutputStream output) {
+            this.output = new DigestOutputStream(output, digest());
+        }
+
+        @Override
+        public void accept(String name, byte[] content) throws IOException {
+            if (++entries > MAXIMUM_ENTRIES) {
+                throw new IOException("Embedded runtime has more than " + MAXIMUM_ENTRIES + " entries");
+            }
+            byte[] encodedName = name.getBytes(StandardCharsets.UTF_8);
+            CRC32 crc = new CRC32();
+            crc.update(content);
+            long header = offset;
+            write(output, 0x04034B50, 4);
+            write(output, 10, 2);
+            write(output, UTF8_NAMES, 2);
+            write(output, 0, 2);
+            write(output, 0, 2);
+            write(output, DOS_DATE, 2);
+            write(output, crc.getValue(), 4);
+            write(output, content.length, 4);
+            write(output, content.length, 4);
+            write(output, encodedName.length, 2);
+            write(output, 0, 2);
+            output.write(encodedName);
+            output.write(content);
+            offset += 30L + encodedName.length + content.length;
+            if (offset > MAXIMUM_BYTES) {
+                throw new IOException("Embedded runtime exceeds the size limit");
+            }
+            write(directory, 0x02014B50, 4);
+            write(directory, 20, 2);
+            write(directory, 10, 2);
+            write(directory, UTF8_NAMES, 2);
+            write(directory, 0, 2);
+            write(directory, 0, 2);
+            write(directory, DOS_DATE, 2);
+            write(directory, crc.getValue(), 4);
+            write(directory, content.length, 4);
+            write(directory, content.length, 4);
+            write(directory, encodedName.length, 2);
+            write(directory, 0, 2);
+            write(directory, 0, 2);
+            write(directory, 0, 2);
+            write(directory, 0, 2);
+            write(directory, 0, 4);
+            write(directory, header, 4);
+            directory.write(encodedName);
+        }
+
+        String finish() throws IOException {
+            directory.writeTo(output);
+            write(output, 0x06054B50, 4);
+            write(output, 0, 2);
+            write(output, 0, 2);
+            write(output, entries, 2);
+            write(output, entries, 2);
+            write(output, directory.size(), 4);
+            write(output, offset, 4);
+            write(output, 0, 2);
+            output.flush();
+            return HexFormat.of().formatHex(output.getMessageDigest().digest());
+        }
+
+        private static void write(OutputStream output, long value, int bytes) throws IOException {
+            for (int index = 0; index < bytes; index++) {
+                output.write((int) (value >>> (8 * index)) & 0xFF);
+            }
+        }
+    }
+}

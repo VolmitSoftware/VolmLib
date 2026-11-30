@@ -56,7 +56,14 @@ public final class PackedRuntime {
                     throw new IOException("Invalid embedded runtime checksum");
                 }
                 payload = cacheDirectory(pluginJar, pluginName).resolve(hash + ".jar");
-                if (Files.exists(payload)) {
+                JarEntry container = source.getJarEntry(RuntimeContainer.ENTRY);
+                if (container != null) {
+                    if (!RuntimeContainer.reusable(payload)) {
+                        try (InputStream input = new XZInputStream(source.getInputStream(container), DECODER_MEMORY_KIB)) {
+                            RuntimeContainer.restore(input, source, payload, hash);
+                        }
+                    }
+                } else if (Files.exists(payload)) {
                     verify(payload, hash);
                 } else {
                     try (InputStream input = resource(source, PAYLOAD)) {

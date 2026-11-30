@@ -208,6 +208,7 @@ public class PluginPackagingPlugin implements Plugin<Project> {
                 task.getEntrypoints().set(policy.getPackedEntrypoints());
                 task.getJarAccessors().set(policy.getPackedJarAccessors());
                 task.getPayloadOnlyPrefixes().set(policy.getPackedPayloadOnlyPrefixes());
+                task.getCompactPayload().set(policy.isPackedCompactPayload());
                 task.getRequiredEntries().set(policy.getRequiredEntries());
                 task.getReleaseCompression().set(policy.isReleaseCompression());
                 task.getOutputJar().set(selected);

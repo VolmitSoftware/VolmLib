@@ -1,5 +1,6 @@
 package art.arcane.volmit.packaging;
 
+import art.arcane.volmit.packaging.runtime.RuntimeContainer;
 import org.gradle.api.GradleException;
 import org.junit.jupiter.api.Test;
 import org.gradle.testfixtures.ProjectBuilder;
@@ -14,8 +15,12 @@ import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 import org.tukaani.xz.XZInputStream;
+import org.tukaani.xz.LZMA2Options;
+import org.tukaani.xz.XZOutputStream;
 
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.DataInputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
@@ -26,8 +31,10 @@ import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 import java.security.MessageDigest;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
@@ -35,6 +42,7 @@ import java.util.Properties;
 import java.util.Random;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
@@ -183,10 +191,10 @@ public class PackedJarTest {
         Path cache = directory.resolve("compression-cache");
         PackedJar.PackOptions standardOptions = new PackedJar.PackOptions(List.of(), List.of(),
                 PackedJar.NativeOptions.empty(), PackagingArtifact.SPIGOT_CAP_BYTES, null, cache,
-                List.of(), List.of(), false);
+                List.of(), List.of(), false, false);
         PackedJar.PackOptions releaseOptions = new PackedJar.PackOptions(List.of(), List.of(),
                 PackedJar.NativeOptions.empty(), PackagingArtifact.SPIGOT_CAP_BYTES, null, cache,
-                List.of(), List.of(), true);
+                List.of(), List.of(), true, false);
 
         assertTrue(PackedJar.writePackedJar(source, standard, bootstrap, standardOptions).compressed());
         assertFalse(Files.exists(cache));
@@ -243,7 +251,7 @@ public class PackedJarTest {
 
         PackedJar.writePackedJar(original, packed, PackedJar.bootstrapClasses(),
                 new PackedJar.PackOptions(List.of(), List.of(), PackedJar.NativeOptions.empty(),
-                        PackagingArtifact.SPIGOT_CAP_BYTES, null, directory.resolve("compression-cache"), List.of(), List.of(), false));
+                        PackagingArtifact.SPIGOT_CAP_BYTES, null, directory.resolve("compression-cache"), List.of(), List.of(), false, false));
 
         assertArrayEquals(originalBytes, Files.readAllBytes(original));
         Map<String, byte[]> outer = PackedJar.readJar(packed);
@@ -299,7 +307,7 @@ public class PackedJarTest {
         Map<String, byte[]> bootstrap = PackedJar.bootstrapClasses();
         PackedJar.PackOptions options = new PackedJar.PackOptions(List.of(), List.of(),
                 PackedJar.NativeOptions.empty(), PackagingArtifact.SPIGOT_CAP_BYTES, null, directory.resolve("fallback-cache"),
-                List.of(), List.of(), false);
+                List.of(), List.of(), false, false);
         Path standardPacked = directory.resolve("standard-packed.jar");
         Path compactPacked = directory.resolve("compact-packed.jar");
         assertTrue(PackedJar.writePackedJar(standard, standardPacked, bootstrap, options).compressed());
@@ -326,7 +334,7 @@ public class PackedJarTest {
             IOException failure = assertThrows(IOException.class, () -> PackedJar.writePackedJar(source, rejected,
                     bootstrap, new PackedJar.PackOptions(List.of(), List.of(),
                             PackedJar.NativeOptions.empty(), rejectedBudget, null, directory.resolve("compression-cache"),
-                            List.of(), List.of(), false)));
+                            List.of(), List.of(), false, false)));
             assertTrue(failure.getMessage().contains("Selected jar exceeds " + rejectedBudget));
             assertFalse(Files.exists(rejected));
         }
@@ -350,7 +358,7 @@ public class PackedJarTest {
                 List.of(), List.of(), new PackedJar.NativeOptions(
                         Map.of("native-common", common.toFile(), "native-v26_2_R1", version.toFile()),
                         "META-INF/iris/native-runtime.properties", "META-INF/iris/native/"),
-                PackagingArtifact.SPIGOT_CAP_BYTES, null, directory.resolve("compression-cache"), List.of(), List.of(), false));
+                PackagingArtifact.SPIGOT_CAP_BYTES, null, directory.resolve("compression-cache"), List.of(), List.of(), false, false));
 
         Map<String, byte[]> outer = PackedJar.readJar(packed);
         Map<String, byte[]> payload = payload(outer);
@@ -376,7 +384,7 @@ public class PackedJarTest {
 
         assertTrue(PackedJar.writePackedJar(original, packed, PackedJar.bootstrapClasses(), new PackedJar.PackOptions(
                 List.of(), List.of(), PackedJar.NativeOptions.empty(), PackagingArtifact.SPIGOT_CAP_BYTES, null,
-                directory.resolve("compression-cache"), List.of(), List.of(), false)).compressed());
+                directory.resolve("compression-cache"), List.of(), List.of(), false, false)).compressed());
 
         Map<String, byte[]> outer = PackedJar.readJar(packed);
         assertFalse(outer.containsKey("art/arcane/volmlib/native/linux-x86_64/libvolmlib_noise.so"));
@@ -407,7 +415,7 @@ public class PackedJarTest {
                 List.of(), List.of(), PackedJar.NativeOptions.empty(), PackagingArtifact.SPIGOT_CAP_BYTES, null,
                 directory.resolve("compression-cache"), List.of("linux/x64/org/lwjgl/", "iris-language-guides/",
                         "META-INF/iris/generation-kernels/"),
-                List.of("iris-language-source.properties"), true)).compressed());
+                List.of("iris-language-source.properties"), true, false)).compressed());
 
         Map<String, byte[]> outer = PackedJar.readJar(packed);
         Map<String, byte[]> payload = payload(outer);
@@ -455,7 +463,7 @@ public class PackedJarTest {
         assertTrue(PackedJar.writePackedJar(original, packed, PackedJar.bootstrapClasses(), new PackedJar.PackOptions(
                 List.of(), List.of(), PackedJar.NativeOptions.empty(), PackagingArtifact.SPIGOT_CAP_BYTES, null,
                 directory.resolve("compression-cache"), List.of("META-INF/iris/generation-kernels/abi-"),
-                List.of("META-INF/iris/generation-kernels/catalog.tsv"), false)).compressed());
+                List.of("META-INF/iris/generation-kernels/catalog.tsv"), false, false)).compressed());
 
         Map<String, byte[]> outer = PackedJar.readJar(packed);
         Map<String, byte[]> payload = payload(outer);
@@ -500,7 +508,7 @@ public class PackedJarTest {
                             new PackedJar.NativeOptions(Map.of(), "providers/native.properties", "providers/jars/"),
                             PackagingArtifact.SPIGOT_CAP_BYTES, null, directory.resolve("compression-cache"),
                             List.of(prefix), List.of("required/bootstrap.bin",
-                            "META-INF/iris/generation-kernels/catalog.tsv"), false)), prefix);
+                            "META-INF/iris/generation-kernels/catalog.tsv"), false, false)), prefix);
             assertTrue(failure.getMessage().contains("prefix"), prefix);
             assertFalse(Files.exists(rejected), prefix);
         }
@@ -509,7 +517,7 @@ public class PackedJarTest {
                 PackedJar.bootstrapClasses(), new PackedJar.PackOptions(List.of(), List.of(),
                         PackedJar.NativeOptions.empty(), PackagingArtifact.SPIGOT_CAP_BYTES, null,
                         directory.resolve("compression-cache"), List.of("META-INF/iris/generation-kernels/"),
-                        List.of("META-INF/iris/generation-kernels/catalog.tsv"), false)));
+                        List.of("META-INF/iris/generation-kernels/catalog.tsv"), false, false)));
         assertTrue(required.getMessage().contains(
                 "matches protected entry: META-INF/iris/generation-kernels/catalog.tsv"), required.getMessage());
         assertFalse(Files.exists(rejected));
@@ -582,7 +590,7 @@ public class PackedJarTest {
         Files.write(original, PackedJar.writeJar(repeated, false));
         assertThrows(IOException.class, () -> PackedJar.writePackedJar(original, directory.resolve("out.jar"),
                 Map.of(), new PackedJar.PackOptions(List.of(), List.of(), PackedJar.NativeOptions.empty(),
-                        PackagingArtifact.SPIGOT_CAP_BYTES, null, directory.resolve("compression-cache"), List.of(), List.of(), false)));
+                        PackagingArtifact.SPIGOT_CAP_BYTES, null, directory.resolve("compression-cache"), List.of(), List.of(), false, false)));
     }
 
     @Test
@@ -595,7 +603,7 @@ public class PackedJarTest {
         Files.write(original, bytes);
         PackedJar.PackResult result = PackedJar.writePackedJar(original, output, PackedJar.bootstrapClasses(),
                 new PackedJar.PackOptions(List.of(), List.of(), PackedJar.NativeOptions.empty(),
-                        PackagingArtifact.SPIGOT_CAP_BYTES, null, directory.resolve("compression-cache"), List.of("guides/"), List.of(), false));
+                        PackagingArtifact.SPIGOT_CAP_BYTES, null, directory.resolve("compression-cache"), List.of("guides/"), List.of(), false, false));
         assertFalse(result.compressed());
         assertArrayEquals(bytes, Files.readAllBytes(output));
         assertArrayEquals(contents.get("guides/reference.md"), PackedJar.readJar(output).get("guides/reference.md"));
@@ -621,7 +629,7 @@ public class PackedJarTest {
 
         PackedJar.PackResult result = PackedJar.writePackedJar(original, output, PackedJar.bootstrapClasses(),
                 new PackedJar.PackOptions(List.of(), List.of(), PackedJar.NativeOptions.empty(),
-                        budget, null, directory.resolve("compression-cache"), List.of("guides/"), List.of(), false));
+                        budget, null, directory.resolve("compression-cache"), List.of("guides/"), List.of(), false, false));
 
         assertFalse(result.compressed());
         assertEquals(sourceBytes.length, result.ordinaryBytes());
@@ -650,7 +658,7 @@ public class PackedJarTest {
                 new PackedJar.PackOptions(List.of(), List.of(), new PackedJar.NativeOptions(
                         Map.of("native-common", nativeJar.toFile()), "META-INF/volmit/native-runtime.properties",
                         "META-INF/volmit/native/"),
-                        PackagingArtifact.SPIGOT_CAP_BYTES, null, directory.resolve("compression-cache"), List.of(), List.of(), false));
+                        PackagingArtifact.SPIGOT_CAP_BYTES, null, directory.resolve("compression-cache"), List.of(), List.of(), false, false));
         assertFalse(result.compressed());
         Map<String, byte[]> selected = PackedJar.readJar(output);
         assertArrayEquals(Files.readAllBytes(nativeJar), selected.get("META-INF/volmit/native/native-common.jar"));
@@ -664,7 +672,7 @@ public class PackedJarTest {
                 new PackedJar.PackOptions(List.of(), List.of(), new PackedJar.NativeOptions(
                         Map.of("native-common", nativeJar.toFile()), "META-INF/volmit/native-runtime.properties",
                         "META-INF/volmit/native/"), PackagingArtifact.SPIGOT_CAP_BYTES, null,
-                        directory.resolve("compression-cache"), List.of("guides/"), List.of(), true));
+                        directory.resolve("compression-cache"), List.of("guides/"), List.of(), true, false));
         assertFalse(released.compressed());
         assertTrue(Files.size(releasedOutput) < Files.size(output));
         Map<String, byte[]> releasedContents = PackedJar.readJar(releasedOutput);
@@ -679,7 +687,7 @@ public class PackedJarTest {
         PackedJar.PackResult compact = PackedJar.writePackedJar(original, compactOutput, PackedJar.bootstrapClasses(),
                 new PackedJar.PackOptions(List.of(), List.of(), new PackedJar.NativeOptions(
                         Map.of("native-common", nativeJar.toFile()), "META-INF/volmit/native-runtime.properties",
-                        "META-INF/volmit/native/"), budget, null, directory.resolve("compression-cache"), List.of(), List.of(), false));
+                        "META-INF/volmit/native/"), budget, null, directory.resolve("compression-cache"), List.of(), List.of(), false, false));
         assertFalse(compact.compressed());
         assertTrue(Files.size(compactOutput) <= budget);
         Map<String, byte[]> compactContents = PackedJar.readJar(compactOutput);
@@ -699,7 +707,7 @@ public class PackedJarTest {
         Files.write(original, sourceBytes);
         IOException failure = assertThrows(IOException.class, () -> PackedJar.writePackedJar(original, output,
                 PackedJar.bootstrapClasses(), new PackedJar.PackOptions(List.of(), List.of(),
-                        PackedJar.NativeOptions.empty(), 1L, null, directory.resolve("compression-cache"), List.of(), List.of(), false)));
+                        PackedJar.NativeOptions.empty(), 1L, null, directory.resolve("compression-cache"), List.of(), List.of(), false, false)));
         assertTrue(failure.getMessage().contains("byte budget"));
         assertFalse(Files.exists(output));
         assertArrayEquals(sourceBytes, Files.readAllBytes(original));
@@ -743,6 +751,153 @@ public class PackedJarTest {
         assertSame(failure.getCause(), RuntimeRecorder.releases.get(1));
     }
 
+    @Test
+    void compactPayloadRebuildsTheSameRuntimeWithoutStoringOuterEntriesTwice() throws Exception {
+        Map<String, byte[]> contents = compactPlugin("CompactRuntime");
+        Path original = directory.resolve("original.jar");
+        Files.write(original, PackedJar.writeJar(contents, false));
+        Path legacy = directory.resolve("legacy.jar");
+        Path compact = directory.resolve("compact.jar");
+        assertTrue(PackedJar.writePackedJar(original, legacy, PackedJar.bootstrapClasses(), compactOptions(false))
+                .compressed());
+        assertTrue(PackedJar.writePackedJar(original, compact, PackedJar.bootstrapClasses(), compactOptions(true))
+                .compressed());
+
+        Map<String, byte[]> outer = PackedJar.readJar(compact);
+        assertFalse(outer.containsKey(PackedJar.PAYLOAD));
+        assertTrue(outer.containsKey(RuntimeContainer.ENTRY));
+        assertTrue(Files.size(compact) < Files.size(legacy));
+        Map<String, byte[]> expected = PackedJar.readRuntime(legacy);
+        Map<String, byte[]> restored = PackedJar.readRuntime(compact);
+        assertEquals(expected.keySet(), restored.keySet());
+        for (Map.Entry<String, byte[]> entry : expected.entrySet()) {
+            assertArrayEquals(entry.getValue(), restored.get(entry.getKey()), entry.getKey());
+        }
+        Set<String> stored = containerNames(outer.get(RuntimeContainer.ENTRY));
+        assertFalse(stored.contains("test/Main.class"));
+        assertFalse(stored.contains("plugin.yml"));
+        assertTrue(stored.contains("test/data/Deferred0.class"));
+        assertTrue(stored.contains("assets/compact/only.txt"));
+    }
+
+    @Test
+    void compactRuntimeLoadsClassesAndResourcesAndReusesItsCache() throws Exception {
+        Map<String, byte[]> contents = compactPlugin("CompactLoad");
+        Path original = directory.resolve("original.jar");
+        Path packed = directory.resolve("packed.jar");
+        Files.write(original, PackedJar.writeJar(contents, false));
+        PackedJar.writePackedJar(original, packed, PackedJar.bootstrapClasses(), compactOptions(true));
+        Path cache = directory.resolve("CompactLoad/cache/runtime");
+
+        for (int start = 0; start < 2; start++) {
+            try (URLClassLoader loader = new URLClassLoader(new URL[]{packed.toUri().toURL()},
+                    ClassLoader.getPlatformClassLoader())) {
+                Class.forName("test.Main", true, loader);
+                assertSame(loader, loader.loadClass("test.data.Deferred7").getClassLoader());
+                try (InputStream input = loader.getResourceAsStream("assets/compact/only.txt")) {
+                    assertNotNull(input);
+                    assertArrayEquals(contents.get("assets/compact/only.txt"), input.readAllBytes());
+                }
+            }
+            if (start == 0) {
+                Files.setLastModifiedTime(runtimeJar(cache), FileTime.fromMillis(1000000));
+            }
+        }
+        Path runtime = runtimeJar(cache);
+        assertEquals(1000000, Files.getLastModifiedTime(runtime).toMillis());
+        Map<String, byte[]> onDisk = PackedJar.readJar(runtime);
+        assertArrayEquals(PackedJar.readJar(packed).get("test/Main.class"), onDisk.get("test/Main.class"));
+        assertTrue(RuntimeContainer.reusable(runtime));
+        Files.write(runtime, new byte[]{1, 2, 3});
+        assertFalse(RuntimeContainer.reusable(runtime));
+        try (URLClassLoader loader = new URLClassLoader(new URL[]{packed.toUri().toURL()},
+                ClassLoader.getPlatformClassLoader())) {
+            Class.forName("test.Main", true, loader);
+            assertSame(loader, loader.loadClass("test.data.Deferred7").getClassLoader());
+        }
+        assertTrue(RuntimeContainer.reusable(runtime));
+    }
+
+    @Test
+    void corruptedCompactPayloadFailsClosed() throws Exception {
+        Map<String, byte[]> contents = compactPlugin("CompactCorrupt");
+        Path original = directory.resolve("original.jar");
+        Path packed = directory.resolve("packed.jar");
+        Files.write(original, PackedJar.writeJar(contents, false));
+        PackedJar.writePackedJar(original, packed, PackedJar.bootstrapClasses(), compactOptions(true));
+        Map<String, byte[]> outer = PackedJar.readJar(packed);
+        byte[] container;
+        try (XZInputStream input = new XZInputStream(new ByteArrayInputStream(outer.get(RuntimeContainer.ENTRY)))) {
+            container = input.readAllBytes();
+        }
+        container[container.length - 1] ^= 1;
+        outer.put(RuntimeContainer.ENTRY, xz(container));
+        Path tampered = directory.resolve("tampered.jar");
+        Files.write(tampered, PackedJar.writeJar(outer, false));
+
+        assertThrows(IOException.class, () -> PackedJar.readRuntime(tampered));
+        try (URLClassLoader loader = new URLClassLoader(new URL[]{tampered.toUri().toURL()},
+                ClassLoader.getPlatformClassLoader())) {
+            Throwable failure = assertThrows(Throwable.class, () -> Class.forName("test.Main", true, loader));
+            assertTrue(Stream.iterate(failure, cause -> cause != null, Throwable::getCause)
+                    .anyMatch(cause -> "Embedded runtime checksum does not match".equals(cause.getMessage())), failure.toString());
+        }
+        Path cache = directory.resolve("CompactCorrupt/cache/runtime");
+        if (Files.isDirectory(cache)) {
+            try (Stream<Path> files = Files.list(cache)) {
+                assertEquals(List.of(), files.toList());
+            }
+        }
+
+        byte[] truncated = Arrays.copyOf(container, container.length / 2);
+        outer.put(RuntimeContainer.ENTRY, xz(truncated));
+        Files.write(tampered, PackedJar.writeJar(outer, false));
+        assertThrows(IOException.class, () -> PackedJar.readRuntime(tampered));
+    }
+
+    private Map<String, byte[]> compactPlugin(String name) {
+        Map<String, byte[]> contents = simplePlugin(name);
+        addCompressibleClasses(contents);
+        contents.put("assets/compact/only.txt", "payload resource\n".getBytes(StandardCharsets.UTF_8));
+        return contents;
+    }
+
+    private PackedJar.PackOptions compactOptions(boolean compact) {
+        return new PackedJar.PackOptions(List.of(), List.of(), PackedJar.NativeOptions.empty(), null, null,
+                directory.resolve("compression-cache"), List.of("assets/"), List.of(), true, compact);
+    }
+
+    private static Path runtimeJar(Path cache) throws IOException {
+        try (Stream<Path> files = Files.list(cache)) {
+            List<Path> jars = files.filter(path -> path.toString().endsWith(".jar")).toList();
+            assertEquals(1, jars.size(), jars.toString());
+            return jars.get(0);
+        }
+    }
+
+    private static Set<String> containerNames(byte[] compressed) throws IOException {
+        try (DataInputStream input = new DataInputStream(
+                new XZInputStream(new ByteArrayInputStream(compressed)))) {
+            input.readInt();
+            int count = input.readInt();
+            Set<String> names = new TreeSet<>();
+            for (int index = 0; index < count; index++) {
+                names.add(input.readUTF());
+                input.readInt();
+            }
+            return names;
+        }
+    }
+
+    private static byte[] xz(byte[] content) throws IOException {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (XZOutputStream output = new XZOutputStream(bytes,
+                new LZMA2Options(6))) {
+            output.write(content);
+        }
+        return bytes.toByteArray();
+    }
+
     private Map<String, byte[]> payload(Map<String, byte[]> outer) throws IOException {
         Path archive = directory.resolve("payload.jar");
         try (XZInputStream input = new XZInputStream(new ByteArrayInputStream(outer.get(PackedJar.PAYLOAD)))) {
@@ -754,7 +909,7 @@ public class PackedJarTest {
     private PackedJar.PackOptions bootstrapBudgetOptions(Integer maximumBootstrapClasses) {
         return new PackedJar.PackOptions(List.of(), List.of(), PackedJar.NativeOptions.empty(),
                 PackagingArtifact.SPIGOT_CAP_BYTES, maximumBootstrapClasses, directory.resolve("compression-cache"),
-                List.of(), List.of(), false);
+                List.of(), List.of(), false, false);
     }
 
     private static byte[] constantClass(String name, String value) {
