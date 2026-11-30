@@ -1,6 +1,6 @@
 package art.arcane.volmlib.nativelib.common.block;
 
-import art.arcane.volmlib.nativelib.terrain.SurvivalAnswer;
+import art.arcane.volmlib.nativelib.block.SurvivalAnswer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.level.LevelReader;

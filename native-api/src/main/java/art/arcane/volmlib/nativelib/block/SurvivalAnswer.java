@@ -1,4 +1,4 @@
-package art.arcane.volmlib.nativelib.terrain;
+package art.arcane.volmlib.nativelib.block;
 
 /** What the server's canSurvive rule says about a plant on a ground block. */
 public enum SurvivalAnswer {

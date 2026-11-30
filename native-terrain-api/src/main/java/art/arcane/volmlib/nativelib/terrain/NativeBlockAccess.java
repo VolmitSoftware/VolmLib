@@ -1,5 +1,6 @@
 package art.arcane.volmlib.nativelib.terrain;
 
+import art.arcane.volmlib.nativelib.block.SurvivalAnswer;
 import art.arcane.volmlib.nativelib.NativeBinding;
 import art.arcane.volmlib.util.collection.KMap;
 import art.arcane.volmlib.util.math.Vector3d;

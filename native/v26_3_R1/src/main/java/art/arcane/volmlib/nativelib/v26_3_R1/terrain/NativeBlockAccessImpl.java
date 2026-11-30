@@ -4,7 +4,7 @@ import art.arcane.volmlib.nativelib.common.block.GroundSurvival;
 import art.arcane.volmlib.nativelib.terrain.BiomeColor;
 import art.arcane.volmlib.nativelib.terrain.BlockProperty;
 import art.arcane.volmlib.nativelib.terrain.NativeBlockAccess;
-import art.arcane.volmlib.nativelib.terrain.SurvivalAnswer;
+import art.arcane.volmlib.nativelib.block.SurvivalAnswer;
 import art.arcane.volmlib.nativelib.terrain.TileWriteScheduler;
 import art.arcane.volmlib.util.collection.KList;
 import art.arcane.volmlib.util.collection.KMap;
