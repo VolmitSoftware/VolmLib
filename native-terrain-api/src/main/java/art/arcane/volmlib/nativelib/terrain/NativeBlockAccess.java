@@ -5,6 +5,7 @@ import art.arcane.volmlib.util.collection.KMap;
 import art.arcane.volmlib.util.math.Vector3d;
 import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.block.data.BlockData;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.EntityType;
 import org.bukkit.event.entity.CreatureSpawnEvent;
@@ -34,4 +35,16 @@ public interface NativeBlockAccess extends NativeChunkAccess {
     Color getBiomeColor(Location location, BiomeColor type);
 
     KMap<Material, List<BlockProperty>> getBlockProperties();
+
+    /**
+     * What the server's own canSurvive rule says about {@code plant} standing on {@code ground}. Bindings that cannot
+     * ask the server leave it unanswered, the same answer a rule that fails gives.
+     */
+    default SurvivalAnswer canSurviveOn(BlockData plant, BlockData ground) {
+        return SurvivalAnswer.UNANSWERED;
+    }
+
+    /** Drops the canSurviveOn answers remembered so far, which a resource reload may have changed. */
+    default void forgetBlockRules() {
+    }
 }

@@ -1,8 +1,10 @@
 package art.arcane.volmlib.nativelib.v26_3_R1.terrain;
 
+import art.arcane.volmlib.nativelib.common.block.GroundSurvival;
 import art.arcane.volmlib.nativelib.terrain.BiomeColor;
 import art.arcane.volmlib.nativelib.terrain.BlockProperty;
 import art.arcane.volmlib.nativelib.terrain.NativeBlockAccess;
+import art.arcane.volmlib.nativelib.terrain.SurvivalAnswer;
 import art.arcane.volmlib.nativelib.terrain.TileWriteScheduler;
 import art.arcane.volmlib.util.collection.KList;
 import art.arcane.volmlib.util.collection.KMap;
@@ -53,10 +55,12 @@ import org.bukkit.Difficulty;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.block.Biome;
+import org.bukkit.block.data.BlockData;
 import org.bukkit.craftbukkit.CraftServer;
 import org.bukkit.craftbukkit.CraftWorld;
 import org.bukkit.craftbukkit.block.CraftBlockState;
 import org.bukkit.craftbukkit.block.CraftBlockStates;
+import org.bukkit.craftbukkit.block.data.CraftBlockData;
 import org.bukkit.craftbukkit.inventory.CraftItemStack;
 import org.bukkit.craftbukkit.util.CraftMagicNumbers;
 import org.bukkit.entity.Entity;
@@ -68,6 +72,7 @@ import org.joml.Vector3fc;
 public class NativeBlockAccessImpl extends NativeChunkAccessImpl implements NativeBlockAccess {
     private static final Logger LOG = Logger.getLogger("VolmLib-Native");
 
+    private final GroundSurvival groundSurvival = new GroundSurvival();
     private volatile RegistryAccess registryAccess;
 
     protected RegistryAccess registry() {
@@ -334,5 +339,18 @@ public class NativeBlockAccessImpl extends NativeChunkAccessImpl implements Nati
         if (!scheduler.schedule(pos, () -> merge(level, blockPos, tag))) {
             LOG.warning("[NMS] Failed to schedule tile deserialize at " + blockPos + " in world " + pos.getWorld().getName());
         }
+    }
+
+    @Override
+    public SurvivalAnswer canSurviveOn(BlockData plant, BlockData ground) {
+        if (!(plant instanceof CraftBlockData serverPlant) || !(ground instanceof CraftBlockData serverGround)) {
+            return SurvivalAnswer.UNANSWERED;
+        }
+        return groundSurvival.canSurviveOn(serverPlant.getState(), serverGround.getState());
+    }
+
+    @Override
+    public void forgetBlockRules() {
+        groundSurvival.forgetRules();
     }
 }

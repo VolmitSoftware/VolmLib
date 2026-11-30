@@ -18,6 +18,7 @@
 
 package art.arcane.volmlib.nativelib.minecraft26_2.modded;
 
+import art.arcane.volmlib.nativelib.common.block.GroundSurvival;
 import art.arcane.volmlib.nativelib.terrain.BlockStateKey;
 import art.arcane.volmlib.nativelib.terrain.NativeBlockState;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -32,6 +33,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 public final class ModdedBlockState implements NativeBlockState {
     private static final ConcurrentHashMap<String, ModdedBlockState> CACHE = new ConcurrentHashMap<>();
+    private static final GroundSurvival GROUND_SURVIVAL = new GroundSurvival();
 
     private final BlockState state;
     private final Map<Property<?>, Comparable<?>> parsedProperties;
@@ -282,7 +284,12 @@ public final class ModdedBlockState implements NativeBlockState {
 
     @Override
     public boolean canPlaceOnto(NativeBlockState onto) {
-        return NativeBlockProperties.canPlaceOnto(state.getBlock(), ((BlockState) onto.nativeHandle()).getBlock());
+        BlockState ground = (BlockState) onto.nativeHandle();
+        return switch (GROUND_SURVIVAL.canSurviveOn(state, ground)) {
+            case SURVIVES -> true;
+            case FAILS -> false;
+            case UNANSWERED -> NativeBlockProperties.canPlaceOnto(state.getBlock(), ground.getBlock());
+        };
     }
 
     @Override
