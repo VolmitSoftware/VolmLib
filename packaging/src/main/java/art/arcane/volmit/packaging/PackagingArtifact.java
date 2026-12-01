@@ -209,13 +209,6 @@ public class PackagingArtifact implements Named {
         this.packedJarAccessors = List.copyOf(packedJarAccessors);
     }
 
-    /** Consumer build files may still set this to true. */
-    public void setPackedCompactPayload(boolean packedCompactPayload) {
-        if (!packedCompactPayload) {
-            throw new GradleException("packedCompactPayload = false is gone: the compact payload is the only packed format");
-        }
-    }
-
     public List<String> getPackedPayloadOnlyPrefixes() {
         return packedPayloadOnlyPrefixes;
     }
