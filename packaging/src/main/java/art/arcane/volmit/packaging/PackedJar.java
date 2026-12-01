@@ -629,7 +629,8 @@ public abstract class PackedJar extends DefaultTask {
         return retained;
     }
 
-    private static Map<String, byte[]> relocateBootstrap(Map<String, byte[]> bootstrap, String namespace) {
+    private static Map<String, byte[]> relocateBootstrap(Map<String, byte[]> bootstrap, String namespace)
+            throws IOException {
         Map<String, byte[]> relocated = new TreeMap<>();
         Remapper remapper = new Remapper(Opcodes.ASM9) {
             @Override
@@ -647,7 +648,8 @@ public abstract class PackedJar extends DefaultTask {
             ClassReader reader = new ClassReader(entry.getValue());
             ClassWriter writer = new ClassWriter(0);
             reader.accept(new ClassRemapper(writer, remapper), 0);
-            relocated.put(remapper.map(reader.getClassName()) + ".class", writer.toByteArray());
+            relocated.put(remapper.map(reader.getClassName()) + ".class",
+                    LocalVariableStripper.strip(writer.toByteArray(), true, true, Set.of()));
         }
         return relocated;
     }

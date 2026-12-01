@@ -1,5 +1,6 @@
 package art.arcane.volmit.packaging;
 
+import art.arcane.volmit.packaging.runtime.PluginLoader;
 import art.arcane.volmit.packaging.runtime.RuntimeContainer;
 import org.gradle.api.GradleException;
 import org.junit.jupiter.api.Test;
@@ -123,8 +124,12 @@ public class PackedJarTest {
         assertTrue(outer.containsKey("test/Main/xz/decoder/XZInputStream.class"));
         for (Map.Entry<String, byte[]> entry : outer.entrySet()) {
             if (entry.getKey().endsWith(".class")) {
-                assertFalse(new String(entry.getValue(), StandardCharsets.ISO_8859_1).contains("org/gradle/"),
-                        entry.getKey());
+                String text = new String(entry.getValue(), StandardCharsets.ISO_8859_1);
+                assertFalse(text.contains("org/gradle/"), entry.getKey());
+                if (entry.getKey().startsWith("test/Main/xz/")) {
+                    assertFalse(text.contains("LocalVariableTable"), entry.getKey());
+                    assertFalse(text.contains("MethodParameters"), entry.getKey());
+                }
             }
         }
         long ordinaryBytes = Files.size(directory.resolve("build/tmp/packaging/distribution/packed-fixture.jar"));
@@ -430,7 +435,7 @@ public class PackedJarTest {
             }
         }
         for (int start = 0; start < 2; start++) {
-            try (URLClassLoader loader = new URLClassLoader(new URL[]{packed.toUri().toURL()},
+            try (URLClassLoader loader = new PluginLoader(new URL[]{packed.toUri().toURL()},
                     ClassLoader.getPlatformClassLoader())) {
                 for (String name : resources.keySet()) {
                     assertNull(loader.getResource(name), name);
@@ -473,7 +478,7 @@ public class PackedJarTest {
             assertFalse(outer.containsKey(revision.getKey()), revision.getKey());
             assertArrayEquals(revision.getValue(), payload.get(revision.getKey()), revision.getKey());
         }
-        try (URLClassLoader loader = new URLClassLoader(new URL[]{packed.toUri().toURL()},
+        try (URLClassLoader loader = new PluginLoader(new URL[]{packed.toUri().toURL()},
                 ClassLoader.getPlatformClassLoader())) {
             Class.forName("test.Main", true, loader);
             for (Map.Entry<String, byte[]> revision : revisions.entrySet()) {
@@ -790,7 +795,7 @@ public class PackedJarTest {
         Path cache = directory.resolve("CompactLoad/cache/runtime");
 
         for (int start = 0; start < 2; start++) {
-            try (URLClassLoader loader = new URLClassLoader(new URL[]{packed.toUri().toURL()},
+            try (URLClassLoader loader = new PluginLoader(new URL[]{packed.toUri().toURL()},
                     ClassLoader.getPlatformClassLoader())) {
                 Class.forName("test.Main", true, loader);
                 assertSame(loader, loader.loadClass("test.data.Deferred7").getClassLoader());
@@ -810,7 +815,7 @@ public class PackedJarTest {
         assertTrue(RuntimeContainer.reusable(runtime));
         Files.write(runtime, new byte[]{1, 2, 3});
         assertFalse(RuntimeContainer.reusable(runtime));
-        try (URLClassLoader loader = new URLClassLoader(new URL[]{packed.toUri().toURL()},
+        try (URLClassLoader loader = new PluginLoader(new URL[]{packed.toUri().toURL()},
                 ClassLoader.getPlatformClassLoader())) {
             Class.forName("test.Main", true, loader);
             assertSame(loader, loader.loadClass("test.data.Deferred7").getClassLoader());
@@ -836,7 +841,7 @@ public class PackedJarTest {
         Files.write(tampered, PackedJar.writeJar(outer, false));
 
         assertThrows(IOException.class, () -> PackedJar.readRuntime(tampered));
-        try (URLClassLoader loader = new URLClassLoader(new URL[]{tampered.toUri().toURL()},
+        try (URLClassLoader loader = new PluginLoader(new URL[]{tampered.toUri().toURL()},
                 ClassLoader.getPlatformClassLoader())) {
             Throwable failure = assertThrows(Throwable.class, () -> Class.forName("test.Main", true, loader));
             assertTrue(Stream.iterate(failure, cause -> cause != null, Throwable::getCause)

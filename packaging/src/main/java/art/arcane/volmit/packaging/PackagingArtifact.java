@@ -6,6 +6,7 @@ import com.google.gson.JsonParser;
 import org.gradle.api.GradleException;
 import org.gradle.api.Named;
 import org.gradle.api.file.ConfigurableFileCollection;
+import org.gradle.api.file.RegularFileProperty;
 import org.gradle.api.model.ObjectFactory;
 import org.gradle.api.provider.Property;
 import org.gradle.api.provider.ProviderFactory;
@@ -29,6 +30,7 @@ public class PackagingArtifact implements Named {
     private final String name;
     private final ConfigurableFileCollection shrinkLibraries;
     private final ConfigurableFileCollection authoritativeShrinkLibraries;
+    private final RegularFileProperty outputJar;
     private final Property<Boolean> releaseCompression;
     private String taskName = "shadowJar";
     private Long maximumBytes;
@@ -59,6 +61,7 @@ public class PackagingArtifact implements Named {
         this.name = name;
         this.shrinkLibraries = objects.fileCollection();
         this.authoritativeShrinkLibraries = objects.fileCollection();
+        this.outputJar = objects.fileProperty();
         this.releaseCompression = objects.property(Boolean.class).convention(PackagingMode.releaseCompression(providers));
     }
 
@@ -73,6 +76,14 @@ public class PackagingArtifact implements Named {
 
     public void setTaskName(String taskName) {
         this.taskName = taskName;
+    }
+
+    /**
+     * The jar {@link #getTaskName()} writes, when that task is not an archive task (Forge's SRG rename, for one).
+     * Unset means the task's archive file.
+     */
+    public RegularFileProperty getOutputJar() {
+        return outputJar;
     }
 
     public void setPolicyName(String policyName) {

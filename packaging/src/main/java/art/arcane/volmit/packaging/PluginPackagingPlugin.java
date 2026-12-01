@@ -6,9 +6,11 @@ import org.gradle.api.Project;
 import org.gradle.api.Task;
 import org.gradle.api.artifacts.Configuration;
 import org.gradle.api.file.FileCollection;
+import org.gradle.api.file.RegularFile;
 import org.gradle.api.logging.Logger;
 import org.gradle.api.plugins.JavaPluginExtension;
 import org.gradle.api.plugins.JavaPlugin;
+import org.gradle.api.provider.Provider;
 import org.gradle.api.provider.ProviderFactory;
 import org.gradle.api.tasks.PathSensitivity;
 import org.gradle.api.tasks.SourceSet;
@@ -19,6 +21,7 @@ import org.gradle.api.tasks.testing.Test;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.HashSet;
 import java.util.ArrayList;
@@ -86,45 +89,43 @@ public class PluginPackagingPlugin implements Plugin<Project> {
                 configureArtifact(project, artifact, mode, verify);
             }
             configureLoggingPolicy(project, extension.getLoggingPolicy(), loggingPolicy);
+            if (!extension.getNativeBoundaryChecks().get()) {
+                nativeBoundary.configure(task -> task.setEnabled(false));
+                nativeClasses.configure(task -> task.setEnabled(false));
+            }
         });
     }
 
     private void configureLoggingPolicy(Project project, LoggingPolicySpec policy,
                                         TaskProvider<VerifyLoggingPolicy> task) {
-        List<File> directories = new ArrayList<>();
-        for (File directory : resolveSourceDirectories(project, policy)) {
-            if (directory.isDirectory()) {
-                directories.add(directory);
-            }
-        }
-        List<String> roots = new ArrayList<>();
-        for (File directory : directories) {
-            roots.add(directory.getAbsolutePath());
-        }
         task.configure(verification -> {
-            for (File directory : directories) {
-                verification.getSources().from(project.fileTree(directory, tree -> tree.include("**/*.java")));
+            if (!policy.getSourceDirectories().isEmpty()) {
+                List<String> roots = new ArrayList<>();
+                for (File directory : policy.getSourceDirectories()) {
+                    if (directory.isDirectory()) {
+                        verification.getSources().from(project.fileTree(directory, tree -> tree.include("**/*.java")));
+                        roots.add(directory.getAbsolutePath());
+                    }
+                }
+                verification.getSourceRoots().set(roots);
+            } else {
+                SourceSet main = mainSourceSet(project);
+                if (main != null) {
+                    // The source set itself carries the tasks that generate source directories.
+                    verification.getSources().from(main.getJava().matching(tree -> tree.include("**/*.java")));
+                    verification.getSourceRoots().set(project.provider(() -> main.getJava().getSrcDirs().stream()
+                            .map(File::getAbsolutePath).toList()));
+                }
             }
-            verification.getSourceRoots().set(roots);
             verification.getForbiddenPatterns().set(policy.getForbiddenPatterns());
             verification.getAllowlist().setFrom(project.files(policy.getAllowlistFile()));
             verification.getAllowlistLocation().set(policy.getAllowlistFile().getAbsolutePath());
         });
     }
 
-    private List<File> resolveSourceDirectories(Project project, LoggingPolicySpec policy) {
-        if (!policy.getSourceDirectories().isEmpty()) {
-            return policy.getSourceDirectories();
-        }
+    private SourceSet mainSourceSet(Project project) {
         JavaPluginExtension java = project.getExtensions().findByType(JavaPluginExtension.class);
-        if (java == null) {
-            return List.of();
-        }
-        SourceSet main = java.getSourceSets().findByName(SourceSet.MAIN_SOURCE_SET_NAME);
-        if (main == null) {
-            return List.of();
-        }
-        return new ArrayList<>(main.getJava().getSrcDirs());
+        return java == null ? null : java.getSourceSets().findByName(SourceSet.MAIN_SOURCE_SET_NAME);
     }
 
     private void configureArtifact(Project project, PackagingArtifact policy, PackagingMode mode,
@@ -138,7 +139,8 @@ public class PluginPackagingPlugin implements Plugin<Project> {
                     + " byte Spigot cap");
         }
         String skipReason = shrinkSkipReason(project, policy, mode);
-        TaskProvider<AbstractArchiveTask> producer = project.getTasks().named(policy.getTaskName(), AbstractArchiveTask.class);
+        TaskProvider<Task> producer = project.getTasks().named(policy.getTaskName());
+        Provider<RegularFile> jar = outputJar(producer, policy);
         File reports = project.getLayout().getBuildDirectory().dir("reports/packaging").get().getAsFile();
         File report = new File(reports, policy.getName() + ".json");
         File libraryCache = new File(project.getGradle().getGradleUserHomeDir(), "caches/volmit-packaging");
@@ -179,14 +181,14 @@ public class PluginPackagingPlugin implements Plugin<Project> {
                         authoritativeLibraries.getFiles().stream().map(File::getAbsolutePath).toList()));
                 task.dependsOn(libraries, authoritativeLibraries);
             }
-            task.doLast(ignored -> optimize(task, policy, mode, report, skipReason, libraries, authoritativeLibraries, libraryCache, libraryWork));
+            task.doLast(ignored -> optimize(task, jar.get().getAsFile(), policy, mode, report, skipReason, libraries,
+                    authoritativeLibraries, libraryCache, libraryWork));
         });
         TaskProvider<Task> check = project.getTasks().register("verify" + capitalize(policy.getName()) + "Packaging", task -> {
             task.setGroup("verification");
             task.dependsOn(producer);
-            task.getInputs().file(producer.flatMap(AbstractArchiveTask::getArchiveFile));
-            task.doLast(verification -> validate(producer.get().getArchiveFile().get().getAsFile(), policy, mode,
-                    verification.getLogger()));
+            task.getInputs().file(jar);
+            task.doLast(verification -> validate(jar.get().getAsFile(), policy, mode, verification.getLogger()));
         });
         verify.configure(task -> task.dependsOn(check));
         producer.configure(task -> task.finalizedBy(check));
@@ -194,14 +196,17 @@ public class PluginPackagingPlugin implements Plugin<Project> {
             long packedArtifacts = project.getExtensions().getByType(PluginPackagingExtension.class).getArtifacts()
                     .stream().filter(PackagingArtifact::isPacked).count();
             String packedTaskName = packedArtifacts == 1 ? "packedJar" : "packed" + capitalize(policy.getName()) + "Jar";
-            AbstractArchiveTask archive = producer.get();
+            if (!(producer.get() instanceof AbstractArchiveTask archive)) {
+                throw new GradleException("Packed artifact " + policy.getName() + " needs an archive task, not "
+                        + policy.getTaskName());
+            }
             File selected = archive.getArchiveFile().get().getAsFile();
             archive.getDestinationDirectory().set(project.getLayout().getBuildDirectory().dir("tmp/packaging/" + policy.getName()));
             TaskProvider<PackedJar> packed = project.getTasks().register(packedTaskName, PackedJar.class, task -> {
                 task.setGroup("build");
                 task.setDescription("Selects the smaller ordinary or embedded XZ distribution for " + policy.getName() + ".");
                 task.dependsOn(check);
-                task.getInputJar().set(producer.flatMap(AbstractArchiveTask::getArchiveFile));
+                task.getInputJar().set(jar);
                 task.getMaximumBytes().unsetConvention();
                 Long budget = policy.getEffectiveMaximumBytes();
                 task.getMaximumBytes().set(budget != null && mode.development() ? Long.valueOf(Long.MAX_VALUE) : budget);
@@ -220,6 +225,19 @@ public class PluginPackagingPlugin implements Plugin<Project> {
             project.getTasks().matching(task -> task.getName().equals("assemble"))
                     .configureEach(task -> task.dependsOn(packed));
         }
+    }
+
+    private Provider<RegularFile> outputJar(TaskProvider<Task> producer, PackagingArtifact policy) {
+        if (policy.getOutputJar().isPresent()) {
+            return policy.getOutputJar();
+        }
+        return producer.flatMap(task -> {
+            if (task instanceof AbstractArchiveTask archive) {
+                return archive.getArchiveFile();
+            }
+            throw new GradleException(task.getPath() + " is not an archive task; set outputJar on the "
+                    + policy.getName() + " artifact");
+        });
     }
 
     private String shrinkSkipReason(Project project, PackagingArtifact policy, PackagingMode mode) {
@@ -242,14 +260,21 @@ public class PluginPackagingPlugin implements Plugin<Project> {
         return null;
     }
 
-    private void optimize(AbstractArchiveTask task, PackagingArtifact policy, PackagingMode mode, File report,
+    private void optimize(Task task, File artifact, PackagingArtifact policy, PackagingMode mode, File report,
                           String skipReason, FileCollection libraries, FileCollection authoritativeLibraries, File libraryCache, File libraryWork) {
-        File artifact = task.getArchiveFile().get().getAsFile();
         long before = artifact.length();
+        Path compressionCache = libraryCache.toPath().resolve("compression");
         try {
-            JarShrinker.ShrinkResult shrink = skipReason == null
-                    ? shrink(artifact, policy, report.getParentFile(), libraries, authoritativeLibraries, libraryCache, libraryWork)
-                    : JarShrinker.ShrinkResult.skipped(skipReason, before);
+            JarShrinker.ShrinkResult shrink;
+            if (skipReason == null) {
+                // Debug attributes go before ProGuard, so the class bytes it writes, which compress best, stay as written.
+                JarCompactor.compact(artifact, new JarCompactor.CompactionOptions(Set.of(), List.of(), false,
+                        policy.isStripLocalVariables(), policy.isStripParameterNames(),
+                        Set.copyOf(policy.getParameterNameAnnotations()), false, compressionCache));
+                shrink = shrink(artifact, policy, report.getParentFile(), libraries, authoritativeLibraries, libraryCache, libraryWork);
+            } else {
+                shrink = JarShrinker.ShrinkResult.skipped(skipReason, before);
+            }
             List<String> roots = new ArrayList<>(policy.getKeepPrefixes());
             for (String required : policy.getRequiredEntries()) {
                 if (required.endsWith(".class")) {
@@ -262,8 +287,7 @@ public class PluginPackagingPlugin implements Plugin<Project> {
             removedEntries.addAll(removedResources);
             JarCompactor.compact(artifact, new JarCompactor.CompactionOptions(removedEntries, REMOVED_PREFIXES,
                     policy.isStripDirectories(), policy.isStripLocalVariables(), policy.isStripParameterNames(),
-                    Set.copyOf(policy.getParameterNameAnnotations()), policy.isReleaseCompression(),
-                    libraryCache.toPath().resolve("compression")));
+                    Set.copyOf(policy.getParameterNameAnnotations()), policy.isReleaseCompression(), compressionCache));
             JarArtifactAudit.write(artifact, policy, mode, report, before, removed, removedResources, shrink);
             task.getLogger().lifecycle("{}: {} -> {} bytes; shrink {} ({} classes, {} tolerated warnings, {} advice classes restored); {} unused dependency classes and {} unused native libraries removed",
                     artifact.getName(), before, artifact.length(), shrink.applied() ? "applied" : shrink.reason(),

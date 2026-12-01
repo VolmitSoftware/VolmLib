@@ -110,7 +110,7 @@ public class PackedRuntimeTest {
     @Test
     public void appendedRuntimeUsesTheExistingUrlClassLoader() throws Exception {
         Path payload = createArchive("payload.jar", true);
-        try (URLClassLoader loader = new URLClassLoader(new URL[0], ClassLoader.getPlatformClassLoader())) {
+        try (URLClassLoader loader = new PluginLoader(new URL[0], ClassLoader.getPlatformClassLoader())) {
             assertThrows(ClassNotFoundException.class, () -> loader.loadClass(Fixture.class.getName()));
             PackedRuntime.appendArchive(loader, payload);
             Class<?> loaded = loader.loadClass(Fixture.class.getName());
@@ -198,7 +198,7 @@ public class PackedRuntimeTest {
         Path extracted = directory.resolve("Example/cache/runtime/" + hash(contents) + ".jar");
         URL decoder = XZInputStream.class.getProtectionDomain().getCodeSource().getLocation();
         for (int start = 0; start < 2; start++) {
-            try (URLClassLoader loader = new URLClassLoader(new URL[]{outer.toUri().toURL(), decoder}, ClassLoader.getPlatformClassLoader())) {
+            try (URLClassLoader loader = new PluginLoader(new URL[]{outer.toUri().toURL(), decoder}, ClassLoader.getPlatformClassLoader())) {
                 Class<?> runtime = loader.loadClass(PackedRuntime.class.getName());
                 runtime.getMethod("install").invoke(null);
                 assertEquals(extracted.toFile(), runtime.getMethod("runtimeJar").invoke(null));

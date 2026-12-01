@@ -9,6 +9,7 @@ import proguard.classfile.Clazz;
 import proguard.classfile.Member;
 import proguard.classfile.Method;
 import proguard.classfile.ProgramClass;
+import proguard.classfile.ProgramMember;
 import proguard.classfile.ProgramMethod;
 import proguard.classfile.attribute.Attribute;
 import proguard.classfile.attribute.CodeAttribute;
@@ -27,14 +28,33 @@ import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
+import java.util.Arrays;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Set;
 
 public final class LocalVariableStripper {
     private static final String LOCAL_VARIABLES = "LocalVariableTable";
     private static final String LOCAL_VARIABLE_TYPES = "LocalVariableTypeTable";
     private static final String PARAMETERS = "MethodParameters";
+    // ASM's write order: it compresses better than the javac order ProGuard keeps (StackMapTable before
+    // LineNumberTable, InnerClasses first). Attributes not listed keep their place after the listed ones.
+    private static final List<String> CLASS_ORDER = List.of("InnerClasses", "EnclosingMethod", "Synthetic",
+            "Signature", "SourceFile", "SourceDebugExtension", "Deprecated", "RuntimeVisibleAnnotations",
+            "RuntimeInvisibleAnnotations", "RuntimeVisibleTypeAnnotations", "RuntimeInvisibleTypeAnnotations",
+            "BootstrapMethods", "Module", "ModulePackages", "ModuleMainClass", "NestHost", "NestMembers",
+            "PermittedSubclasses", "Record");
+    private static final List<String> FIELD_ORDER = List.of("ConstantValue", "Synthetic", "Signature", "Deprecated",
+            "RuntimeVisibleAnnotations", "RuntimeInvisibleAnnotations", "RuntimeVisibleTypeAnnotations",
+            "RuntimeInvisibleTypeAnnotations");
+    private static final List<String> METHOD_ORDER = List.of("Code", "Exceptions", "Synthetic", "Signature",
+            "Deprecated", "RuntimeVisibleAnnotations", "RuntimeInvisibleAnnotations",
+            "RuntimeVisibleParameterAnnotations", "RuntimeInvisibleParameterAnnotations",
+            "RuntimeVisibleTypeAnnotations", "RuntimeInvisibleTypeAnnotations", "AnnotationDefault", PARAMETERS);
+    private static final List<String> CODE_ORDER = List.of("StackMapTable", "LineNumberTable", "LocalVariableTable",
+            "LocalVariableTypeTable", "RuntimeVisibleTypeAnnotations", "RuntimeInvisibleTypeAnnotations");
 
     private LocalVariableStripper() {
     }
@@ -61,6 +81,7 @@ public final class LocalVariableStripper {
                         + " with unknown attributes: " + unknownAttributes);
             }
             type.methodsAccept(new TableRemover(localVariables, parameterNames, namedMethods));
+            orderAttributes(type);
             // The ProGuard shrink leaves pools in this order; it compresses better than javac's or ASM's.
             type.accept(new ConstantPoolShrinker());
             type.accept(new ConstantPoolSorter());
@@ -72,6 +93,28 @@ public final class LocalVariableStripper {
         } catch (RuntimeException failure) {
             throw new IOException("Invalid class while stripping debug metadata.", failure);
         }
+    }
+
+    private static void orderAttributes(ProgramClass type) {
+        sortAttributes(type, type.attributes, type.u2attributesCount, CLASS_ORDER);
+        for (ProgramMember field : type.fields) {
+            sortAttributes(type, field.attributes, field.u2attributesCount, FIELD_ORDER);
+        }
+        for (ProgramMember method : type.methods) {
+            sortAttributes(type, method.attributes, method.u2attributesCount, METHOD_ORDER);
+            for (int index = 0; index < method.u2attributesCount; index++) {
+                if (method.attributes[index] instanceof CodeAttribute code) {
+                    sortAttributes(type, code.attributes, code.u2attributesCount, CODE_ORDER);
+                }
+            }
+        }
+    }
+
+    private static void sortAttributes(Clazz owner, Attribute[] attributes, int count, List<String> order) {
+        Arrays.sort(attributes, 0, count, Comparator.comparingInt((Attribute attribute) -> {
+            int rank = order.indexOf(attribute.getAttributeName(owner));
+            return rank < 0 ? order.size() : rank;
+        }));
     }
 
     private static Set<String> unknownAttributes(ProgramClass type) {

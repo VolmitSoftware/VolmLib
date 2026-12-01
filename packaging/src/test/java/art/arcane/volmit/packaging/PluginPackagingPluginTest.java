@@ -384,6 +384,91 @@ class PluginPackagingPluginTest {
         }
     }
 
+    @Test
+    void moddedOnlyBuildSkipsTheNativeBoundaryChecksUnlessAsked() throws IOException {
+        fixture(1, "modded = true", false);
+        source("owned/ModHook.java", "package owned; public class ModHook { public Object server() { return new net.minecraft.server.Server(); } }");
+        source("net/minecraft/server/Server.java", "package net.minecraft.server; public class Server {}");
+        BuildResult result = runner("verifyNativeBoundary", "verifyNativeClassBoundary").build();
+        assertEquals(TaskOutcome.SKIPPED, result.task(":verifyNativeBoundary").getOutcome());
+        assertEquals(TaskOutcome.SKIPPED, result.task(":verifyNativeClassBoundary").getOutcome());
+        Files.writeString(directory.resolve("build.gradle"), "pluginPackaging.nativeBoundaryChecks = true\n",
+                StandardOpenOption.APPEND);
+        assertTrue(runner("verifyNativeBoundary").buildAndFail().getOutput()
+                .contains("Native server access belongs in declared implementation packages"));
+    }
+
+    @Test
+    void loggingPolicyScansGeneratedSourcesAfterTheirTask() throws IOException {
+        Files.writeString(directory.resolve("settings.gradle"), "rootProject.name = 'example'\n");
+        Files.writeString(directory.resolve("build.gradle"), """
+                plugins {
+                    id 'java'
+                    id 'art.arcane.volmit-packaging'
+                }
+                TaskProvider<Task> generate = tasks.register('generateSources') {
+                    File output = layout.buildDirectory.dir('generated/sources/example').get().asFile
+                    outputs.dir(output)
+                    doLast {
+                        new File(output, 'owned').mkdirs()
+                        new File(output, 'owned/Generated.java').text = 'package owned; public class Generated { void run() { System.out.println(1); } }'
+                    }
+                }
+                sourceSets.main.java.srcDir(generate)
+                """);
+        for (int run = 0; run < 2; run++) {
+            BuildResult result = runner("verifyLoggingPolicy").buildAndFail();
+            assertNotNull(result.task(":generateSources"), result.getOutput());
+            assertTrue(result.getOutput().contains("owned/Generated.java"), result.getOutput());
+        }
+    }
+
+    @Test
+    void moddedArtifactCompactsTheOutputJarOfANonArchiveTask() throws IOException {
+        fixture(1, "modded = true", false);
+        Files.createDirectories(directory.resolve("src/main/resources/META-INF/maven/owned"));
+        Files.writeString(directory.resolve("src/main/resources/META-INF/maven/owned/pom.properties"), "version=1\n");
+        Files.writeString(directory.resolve("build.gradle"), """
+                Provider<RegularFile> renamed = layout.buildDirectory.file('renamed/example.jar')
+                tasks.register('rename') {
+                    Provider<RegularFile> source = tasks.named('jar', Jar).flatMap { Jar jar -> jar.archiveFile }
+                    inputs.file(source)
+                    outputs.file(renamed)
+                    doLast {
+                        java.nio.file.Files.copy(source.get().asFile.toPath(), renamed.get().asFile.toPath(),
+                                java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+                    }
+                }
+                pluginPackaging.artifacts.distribution {
+                    taskName = 'rename'
+                    outputJar = renamed
+                }
+                """, StandardOpenOption.APPEND);
+        BuildResult result = runner("rename").build();
+        assertEquals(TaskOutcome.SUCCESS, result.task(":verifyDistributionPackaging").getOutcome());
+        try (ZipFile jar = new ZipFile(directory.resolve("build/renamed/example.jar").toFile())) {
+            assertNull(jar.getEntry("META-INF/maven/owned/pom.properties"));
+            assertNull(jar.getEntry("lib/Unused.class"));
+            assertNotNull(jar.getEntry("lib/Kept.class"));
+            assertNotNull(jar.getEntry("owned/"));
+        }
+        try (ZipFile jar = new ZipFile(directory.resolve("build/libs/example.jar").toFile())) {
+            assertNotNull(jar.getEntry("META-INF/maven/owned/pom.properties"));
+        }
+    }
+
+    @Test
+    void nonArchiveTaskWithoutOutputJarNamesTheMissingSetting() throws IOException {
+        fixture(1, "modded = true", false);
+        Files.writeString(directory.resolve("build.gradle"), """
+                tasks.register('rename')
+                pluginPackaging.artifacts.distribution.taskName = 'rename'
+                """, StandardOpenOption.APPEND);
+        BuildResult result = runner("verifyDistributionPackaging").buildAndFail();
+        assertTrue(result.getOutput().contains(":rename is not an archive task; set outputJar on the distribution artifact"),
+                result.getOutput());
+    }
+
     @ParameterizedTest
     @NullSource
     @ValueSource(longs = {0, -1})

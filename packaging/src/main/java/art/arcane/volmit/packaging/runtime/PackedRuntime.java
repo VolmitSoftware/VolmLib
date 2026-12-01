@@ -111,17 +111,14 @@ public final class PackedRuntime {
         return runtime.toFile();
     }
 
+    /**
+     * {@code addURL} is protected, so it is looked up from inside the loader's own class, which subclasses
+     * {@link URLClassLoader}. Server and proxy loaders live in unnamed modules, which open every package.
+     */
     static void appendArchive(URLClassLoader loader, Path payload) throws ReflectiveOperationException, IOException {
-        Class<?> unsafeType = Class.forName("sun.misc.Unsafe");
-        Field instance = unsafeType.getDeclaredField("theUnsafe");
-        instance.setAccessible(true);
-        Object unsafe = instance.get(null);
-        Field trusted = MethodHandles.Lookup.class.getDeclaredField("IMPL_LOOKUP");
-        Object base = unsafeType.getMethod("staticFieldBase", Field.class).invoke(unsafe, trusted);
-        long offset = (long) unsafeType.getMethod("staticFieldOffset", Field.class).invoke(unsafe, trusted);
-        MethodHandles.Lookup lookup = (MethodHandles.Lookup) unsafeType.getMethod("getObject", Object.class, long.class)
-                .invoke(unsafe, base, offset);
-        MethodHandle append = lookup.findVirtual(URLClassLoader.class, "addURL", MethodType.methodType(void.class, URL.class));
+        MethodHandle append = MethodHandles.privateLookupIn(loader.getClass(), MethodHandles.lookup())
+                .findVirtual(URLClassLoader.class, "addURL", MethodType.methodType(void.class, URL.class))
+                .asType(MethodType.methodType(void.class, URLClassLoader.class, URL.class));
         try {
             append.invokeExact(loader, payload.toUri().toURL());
         } catch (RuntimeException | Error failure) {

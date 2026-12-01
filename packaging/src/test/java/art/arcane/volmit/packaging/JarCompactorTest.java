@@ -16,6 +16,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.security.MessageDigest;
 import java.util.Enumeration;
 import java.util.HexFormat;
@@ -38,6 +39,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 public class JarCompactorTest {
     @TempDir
@@ -203,6 +205,25 @@ public class JarCompactorTest {
             assertFalse(entries.hasMoreElements());
             assertNull(archive.getJarEntry("retained/Unused.class"));
         }
+    }
+
+    @Test
+    public void replacedArchiveKeepsItsFilePermissions() throws Exception {
+        Path artifact = temporaryFolder.resolve("permissions.jar");
+        assumeTrue(artifact.getFileSystem().supportedFileAttributeViews().contains("posix"));
+        try (JarOutputStream output = new JarOutputStream(Files.newOutputStream(artifact))) {
+            writeEntry(output, "retained/data.txt", new byte[]{3, 2, 1});
+            writeEntry(output, "retained/Unused.class", new byte[8192]);
+        }
+        Files.setPosixFilePermissions(artifact, PosixFilePermissions.fromString("rw-r--r--"));
+
+        JarCompactor.compact(artifact.toFile(), new CompactionOptions(Set.of("retained/Unused.class"), List.of(), false,
+                false, false, Set.of(), false, temporaryFolder.resolve("compression-cache")));
+
+        try (JarFile archive = new JarFile(artifact.toFile())) {
+            assertNull(archive.getJarEntry("retained/Unused.class"));
+        }
+        assertEquals("rw-r--r--", PosixFilePermissions.toString(Files.getPosixFilePermissions(artifact)));
     }
 
     @Test

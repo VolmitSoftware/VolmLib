@@ -13,7 +13,13 @@ import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
+import proguard.classfile.ProgramClass;
+import proguard.classfile.ProgramMethod;
+import proguard.classfile.attribute.CodeAttribute;
+import proguard.classfile.io.ProgramClassReader;
 
+import java.io.ByteArrayInputStream;
+import java.io.DataInputStream;
 import java.io.IOException;
 import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
@@ -154,6 +160,43 @@ class LocalVariableStripperTest {
         assertTrue(before.containsAll(after), "stripping must not add constants");
         assertFalse(after.contains("Utf8 debuggerOnlyBuffer"));
         assertEquals(before.stream().filter(after::contains).toList(), after);
+    }
+
+    @Test
+    void rewritesAttributesInAsmOrder(@TempDir Path directory) throws Exception {
+        Path artifact = ShrinkFixtures.jar(directory, "fixture.Layout", Map.of("fixture.Layout", """
+                package fixture;
+
+                public final class Layout {
+                    public static int sum(int[] values) {
+                        int total = 0;
+                        for (int value : values) {
+                            total += value;
+                        }
+                        return total;
+                    }
+
+                    public static final class Part {
+                    }
+                }
+                """), List.of("-g", "-parameters"));
+        byte[] original;
+        try (ZipFile zip = new ZipFile(artifact.toFile())) {
+            original = zip.getInputStream(zip.getEntry("fixture/Layout.class")).readAllBytes();
+        }
+
+        ProgramClass type = new ProgramClass();
+        type.accept(new ProgramClassReader(new DataInputStream(new ByteArrayInputStream(
+                LocalVariableStripper.strip(original, true, true, Set.of())))));
+
+        assertEquals("InnerClasses", type.attributes[0].getAttributeName(type));
+        ProgramMethod sum = (ProgramMethod) type.findMethod("sum", "([I)I");
+        CodeAttribute code = (CodeAttribute) sum.attributes[0];
+        List<String> codeAttributes = new ArrayList<>();
+        for (int index = 0; index < code.u2attributesCount; index++) {
+            codeAttributes.add(code.attributes[index].getAttributeName(type));
+        }
+        assertEquals(List.of("StackMapTable", "LineNumberTable"), codeAttributes);
     }
 
     @Test

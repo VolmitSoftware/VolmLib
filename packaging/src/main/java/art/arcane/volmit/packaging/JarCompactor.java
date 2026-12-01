@@ -46,6 +46,9 @@ public final class JarCompactor {
             Map<String, EntryIdentity> expected = rewrite(source, temporary, options);
             verify(temporary, expected);
             if (Files.size(temporary) < Files.size(source)) {
+                if (source.getFileSystem().supportedFileAttributeViews().contains("posix")) {
+                    Files.setPosixFilePermissions(temporary, Files.getPosixFilePermissions(source));
+                }
                 Files.move(temporary, source, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
             }
         } catch (IOException | RuntimeException failure) {
