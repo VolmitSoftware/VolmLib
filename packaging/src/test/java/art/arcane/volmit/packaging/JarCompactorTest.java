@@ -16,6 +16,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
+import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.security.MessageDigest;
 import java.util.Enumeration;
@@ -39,6 +40,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 public class JarCompactorTest {
@@ -54,7 +56,7 @@ public class JarCompactorTest {
         }
         Path repeated = temporaryFolder.resolve("repeated.jar");
         Files.copy(original, repeated);
-        CompactionOptions options = new CompactionOptions(Set.of(), List.of(), true, true, false, Set.of(), true, temporaryFolder.resolve("compression-cache"));
+        CompactionOptions options = new CompactionOptions(Set.of(), List.of(), true, true, false, Set.of(), false, true, temporaryFolder.resolve("compression-cache"));
 
         JarCompactor.compact(original.toFile(), options);
         JarCompactor.compact(repeated.toFile(), options);
@@ -74,7 +76,7 @@ public class JarCompactorTest {
             output.closeEntry();
         }
 
-        JarCompactor.compact(artifact, new CompactionOptions(Set.of(), List.of(), false, false, false, Set.of(), false, temporaryFolder.resolve("compression-cache")));
+        JarCompactor.compact(artifact, new CompactionOptions(Set.of(), List.of(), false, false, false, Set.of(), false, false, temporaryFolder.resolve("compression-cache")));
 
         try (JarFile jar = new JarFile(artifact, false)) {
             assertNotNull(jar.getJarEntry("example/"));
@@ -108,7 +110,7 @@ public class JarCompactorTest {
         Map<String, EntryIdentity> original = identity(artifact);
         long originalBytes = artifact.length();
 
-        JarCompactor.compact(artifact, new CompactionOptions(Set.of(), List.of(), false, false, false, Set.of(), false, temporaryFolder.resolve("compression-cache")));
+        JarCompactor.compact(artifact, new CompactionOptions(Set.of(), List.of(), false, false, false, Set.of(), false, false, temporaryFolder.resolve("compression-cache")));
 
         assertEquals(original, identity(artifact));
         assertTrue(artifact.length() < originalBytes);
@@ -124,7 +126,7 @@ public class JarCompactorTest {
             }
         }
         byte[] first = Files.readAllBytes(artifact.toPath());
-        JarCompactor.compact(artifact, new CompactionOptions(Set.of(), List.of(), false, false, false, Set.of(), false, temporaryFolder.resolve("compression-cache")));
+        JarCompactor.compact(artifact, new CompactionOptions(Set.of(), List.of(), false, false, false, Set.of(), false, false, temporaryFolder.resolve("compression-cache")));
         assertArrayEquals(first, Files.readAllBytes(artifact.toPath()));
     }
 
@@ -134,7 +136,7 @@ public class JarCompactorTest {
         byte[] original = "not a zip archive".getBytes(StandardCharsets.UTF_8);
         Files.write(artifact.toPath(), original);
 
-        assertThrows(IOException.class, () -> JarCompactor.compact(artifact, new CompactionOptions(Set.of(), List.of(), false, false, false, Set.of(), false, temporaryFolder.resolve("compression-cache"))));
+        assertThrows(IOException.class, () -> JarCompactor.compact(artifact, new CompactionOptions(Set.of(), List.of(), false, false, false, Set.of(), false, false, temporaryFolder.resolve("compression-cache"))));
 
         assertArrayEquals(original, Files.readAllBytes(artifact.toPath()));
         assertEquals(1, temporaryFolder.toFile().listFiles().length);
@@ -161,8 +163,8 @@ public class JarCompactorTest {
         corrupt[payloadOffset] ^= 1;
         Files.write(artifact.toPath(), corrupt);
 
-        assertThrows(IOException.class, () -> JarCompactor.compact(artifact, new CompactionOptions(Set.of(), List.of(), false, false, false, Set.of(), false, temporaryFolder.resolve("compression-cache"))));
-        assertThrows(IOException.class, () -> JarCompactor.compact(artifact, new CompactionOptions(Set.of("value.txt"), List.of(), false, false, false, Set.of(), false, temporaryFolder.resolve("compression-cache"))));
+        assertThrows(IOException.class, () -> JarCompactor.compact(artifact, new CompactionOptions(Set.of(), List.of(), false, false, false, Set.of(), false, false, temporaryFolder.resolve("compression-cache"))));
+        assertThrows(IOException.class, () -> JarCompactor.compact(artifact, new CompactionOptions(Set.of("value.txt"), List.of(), false, false, false, Set.of(), false, false, temporaryFolder.resolve("compression-cache"))));
 
         assertArrayEquals(corrupt, Files.readAllBytes(artifact.toPath()));
     }
@@ -179,7 +181,7 @@ public class JarCompactorTest {
         }
         byte[] original = Files.readAllBytes(artifact.toPath());
 
-        assertThrows(IOException.class, () -> JarCompactor.compact(artifact, new CompactionOptions(Set.of(), List.of(), false, false, false, Set.of(), false, temporaryFolder.resolve("compression-cache"))));
+        assertThrows(IOException.class, () -> JarCompactor.compact(artifact, new CompactionOptions(Set.of(), List.of(), false, false, false, Set.of(), false, false, temporaryFolder.resolve("compression-cache"))));
 
         assertArrayEquals(original, Files.readAllBytes(artifact.toPath()));
     }
@@ -194,7 +196,7 @@ public class JarCompactorTest {
             writeEntry(output, "retained/Used.class", new byte[]{1, 2, 3});
         }
 
-        JarCompactor.compact(artifact, new CompactionOptions(Set.of("retained/Unused.class"), List.of(), false, false, false, Set.of(), false, temporaryFolder.resolve("compression-cache")));
+        JarCompactor.compact(artifact, new CompactionOptions(Set.of("retained/Unused.class"), List.of(), false, false, false, Set.of(), false, false, temporaryFolder.resolve("compression-cache")));
 
         try (JarFile archive = new JarFile(artifact)) {
             Enumeration<JarEntry> entries = archive.entries();
@@ -207,22 +209,53 @@ public class JarCompactorTest {
     }
 
     @Test
-    public void replacedArchiveKeepsItsFilePermissions() throws Exception {
+    public void compactedArchiveGetsTheModeOfANewFile() throws Exception {
+        assumeTrue(temporaryFolder.getFileSystem().supportedFileAttributeViews().contains("posix"));
+        Set<PosixFilePermission> ordinary = Files.getPosixFilePermissions(Files.createFile(temporaryFolder.resolve("ordinary")));
+        Set<PosixFilePermission> ownerOnly = PosixFilePermissions.fromString("rw-------");
+        assumeFalse(ordinary.equals(ownerOnly));
         Path artifact = temporaryFolder.resolve("permissions.jar");
-        assumeTrue(artifact.getFileSystem().supportedFileAttributeViews().contains("posix"));
         try (JarOutputStream output = new JarOutputStream(Files.newOutputStream(artifact))) {
             writeEntry(output, "retained/data.txt", new byte[]{3, 2, 1});
             writeEntry(output, "retained/Unused.class", new byte[8192]);
         }
-        Files.setPosixFilePermissions(artifact, PosixFilePermissions.fromString("rw-r--r--"));
+        CompactionOptions options = new CompactionOptions(Set.of("retained/Unused.class"), List.of(), false,
+                false, false, Set.of(), false, false, temporaryFolder.resolve("compression-cache"));
+        Files.setPosixFilePermissions(artifact, ownerOnly);
 
-        JarCompactor.compact(artifact.toFile(), new CompactionOptions(Set.of("retained/Unused.class"), List.of(), false,
-                false, false, Set.of(), false, temporaryFolder.resolve("compression-cache")));
+        JarCompactor.compact(artifact.toFile(), options);
 
         try (JarFile archive = new JarFile(artifact.toFile())) {
             assertNull(archive.getJarEntry("retained/Unused.class"));
         }
-        assertEquals("rw-r--r--", PosixFilePermissions.toString(Files.getPosixFilePermissions(artifact)));
+        assertEquals(ordinary, Files.getPosixFilePermissions(artifact));
+        byte[] compacted = Files.readAllBytes(artifact);
+        Files.setPosixFilePermissions(artifact, ownerOnly);
+
+        JarCompactor.compact(artifact.toFile(), options);
+
+        assertArrayEquals(compacted, Files.readAllBytes(artifact));
+        assertEquals(ordinary, Files.getPosixFilePermissions(artifact));
+    }
+
+    @Test
+    public void normalizesClassesWithNothingToStripOnlyWhenAsked() throws Exception {
+        byte[] plain = LocalVariableStripperTest.fixture(false);
+        for (boolean normalize : new boolean[]{false, true}) {
+            File artifact = temporaryFolder.resolve("normalize-" + normalize + ".jar").toFile();
+            try (JarOutputStream output = new JarOutputStream(new FileOutputStream(artifact))) {
+                writeEntry(output, "example/Fixture.class", plain);
+                writeEntry(output, "example/padding.txt", "padding ".repeat(4096).getBytes(StandardCharsets.UTF_8));
+            }
+
+            JarCompactor.compact(artifact, new CompactionOptions(Set.of(), List.of(), false, true, false, Set.of(),
+                    normalize, false, temporaryFolder.resolve("compression-cache")));
+
+            try (JarFile archive = new JarFile(artifact)) {
+                assertArrayEquals(normalize ? LocalVariableStripper.normalize(plain, true, false, Set.of()) : plain,
+                        archive.getInputStream(archive.getJarEntry("example/Fixture.class")).readAllBytes());
+            }
+        }
     }
 
     @Test
@@ -239,7 +272,7 @@ public class JarCompactorTest {
         Map<String, EntryIdentity> expected = identity(artifact);
         expected.keySet().removeIf(name -> name.endsWith("/"));
 
-        JarCompactor.compact(artifact, new CompactionOptions(Set.of(), List.of(), true, false, false, Set.of(), false, temporaryFolder.resolve("compression-cache")));
+        JarCompactor.compact(artifact, new CompactionOptions(Set.of(), List.of(), true, false, false, Set.of(), false, false, temporaryFolder.resolve("compression-cache")));
 
         assertEquals(expected, identity(artifact));
         try (JarFile archive = new JarFile(artifact)) {
@@ -257,8 +290,8 @@ public class JarCompactorTest {
         }
         byte[] original = Files.readAllBytes(artifact.toPath());
 
-        assertThrows(IOException.class, () -> JarCompactor.compact(artifact, new CompactionOptions(Set.of("retained/"), List.of(), false, false, false, Set.of(), false, temporaryFolder.resolve("compression-cache"))));
-        assertThrows(IOException.class, () -> JarCompactor.compact(artifact, new CompactionOptions(Set.of("retained/"), List.of(), true, false, false, Set.of(), false, temporaryFolder.resolve("compression-cache"))));
+        assertThrows(IOException.class, () -> JarCompactor.compact(artifact, new CompactionOptions(Set.of("retained/"), List.of(), false, false, false, Set.of(), false, false, temporaryFolder.resolve("compression-cache"))));
+        assertThrows(IOException.class, () -> JarCompactor.compact(artifact, new CompactionOptions(Set.of("retained/"), List.of(), true, false, false, Set.of(), false, false, temporaryFolder.resolve("compression-cache"))));
 
         assertArrayEquals(original, Files.readAllBytes(artifact.toPath()));
     }
@@ -277,7 +310,7 @@ public class JarCompactorTest {
         byte[] original = Files.readAllBytes(artifact.toPath());
         Files.setLastModifiedTime(artifact.toPath(), FileTime.fromMillis(42_000L));
 
-        JarCompactor.compact(artifact, new CompactionOptions(Set.of(), List.of(), false, false, false, Set.of(), false, temporaryFolder.resolve("compression-cache")));
+        JarCompactor.compact(artifact, new CompactionOptions(Set.of(), List.of(), false, false, false, Set.of(), false, false, temporaryFolder.resolve("compression-cache")));
 
         assertArrayEquals(original, Files.readAllBytes(artifact.toPath()));
         assertEquals(42_000L, Files.getLastModifiedTime(artifact.toPath()).toMillis());
@@ -296,7 +329,7 @@ public class JarCompactorTest {
         }
         byte[] original = Files.readAllBytes(artifact.toPath());
 
-        JarCompactor.compact(artifact, new CompactionOptions(Set.of(), List.of(), false, false, false, Set.of(), false, temporaryFolder.resolve("compression-cache")));
+        JarCompactor.compact(artifact, new CompactionOptions(Set.of(), List.of(), false, false, false, Set.of(), false, false, temporaryFolder.resolve("compression-cache")));
 
         assertArrayEquals(original, Files.readAllBytes(artifact.toPath()));
     }
@@ -315,7 +348,7 @@ public class JarCompactorTest {
                 writeEntry(output, "example/resource.bin", resource);
             }
 
-            JarCompactor.compact(artifact, new CompactionOptions(Set.of(), List.of(), false, true, false, Set.of(), release, temporaryFolder.resolve("compression-cache")));
+            JarCompactor.compact(artifact, new CompactionOptions(Set.of(), List.of(), false, true, false, Set.of(), false, release, temporaryFolder.resolve("compression-cache")));
 
             try (JarFile archive = new JarFile(artifact)) {
                 assertNotNull(archive.getJarEntry("example/"));
@@ -333,7 +366,7 @@ public class JarCompactorTest {
                 }
             }
             byte[] first = Files.readAllBytes(artifact.toPath());
-            JarCompactor.compact(artifact, new CompactionOptions(Set.of(), List.of(), false, true, false, Set.of(), release, temporaryFolder.resolve("compression-cache")));
+            JarCompactor.compact(artifact, new CompactionOptions(Set.of(), List.of(), false, true, false, Set.of(), false, release, temporaryFolder.resolve("compression-cache")));
             assertArrayEquals(first, Files.readAllBytes(artifact.toPath()));
         }
     }
@@ -350,7 +383,7 @@ public class JarCompactorTest {
         }
 
         JarCompactor.compact(artifact, new CompactionOptions(Set.of(), List.of("META-INF/maven/"), false, false, false,
-                Set.of(), false, temporaryFolder.resolve("compression-cache")));
+                Set.of(), false, false, temporaryFolder.resolve("compression-cache")));
 
         try (JarFile archive = new JarFile(artifact)) {
             assertEquals(List.of("META-INF/mavenless.txt", "example/padding.txt"),
@@ -369,7 +402,7 @@ public class JarCompactorTest {
             }
 
             JarCompactor.compact(artifact, new CompactionOptions(Set.of(), List.of(), false, false, parameterNames,
-                    Set.of(), false, temporaryFolder.resolve("compression-cache")));
+                    Set.of(), false, false, temporaryFolder.resolve("compression-cache")));
 
             try (JarFile archive = new JarFile(artifact)) {
                 assertArrayEquals(parameterNames ? LocalVariableStripper.strip(noLocals, false, true, Set.of()) : noLocals,
@@ -387,7 +420,7 @@ public class JarCompactorTest {
         byte[] original = Files.readAllBytes(artifact.toPath());
 
         assertThrows(IOException.class,
-                () -> JarCompactor.compact(artifact, new CompactionOptions(Set.of(), List.of(), false, true, false, Set.of(), false, temporaryFolder.resolve("compression-cache"))));
+                () -> JarCompactor.compact(artifact, new CompactionOptions(Set.of(), List.of(), false, true, false, Set.of(), false, false, temporaryFolder.resolve("compression-cache"))));
 
         assertArrayEquals(original, Files.readAllBytes(artifact.toPath()));
         assertEquals(1, temporaryFolder.toFile().listFiles().length);
@@ -415,7 +448,7 @@ public class JarCompactorTest {
         Files.write(artifact.toPath(), corrupt);
 
         IOException failure = assertThrows(IOException.class,
-                () -> JarCompactor.compact(artifact, new CompactionOptions(Set.of(), List.of(), false, true, false, Set.of(), true, temporaryFolder.resolve("compression-cache"))));
+                () -> JarCompactor.compact(artifact, new CompactionOptions(Set.of(), List.of(), false, true, false, Set.of(), false, true, temporaryFolder.resolve("compression-cache"))));
 
         assertTrue(failure.getMessage().contains("CRC"));
         assertArrayEquals(corrupt, Files.readAllBytes(artifact.toPath()));

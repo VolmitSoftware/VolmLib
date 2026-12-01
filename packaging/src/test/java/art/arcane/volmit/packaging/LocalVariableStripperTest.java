@@ -30,6 +30,7 @@ import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -122,9 +123,27 @@ class LocalVariableStripperTest {
 
             assertTrue(failure.getMessage().contains("PrivatePayload"));
             assertArrayEquals(unchanged, original);
+            assertThrows(IOException.class, () -> LocalVariableStripper.normalize(original, true, false, Set.of()));
             byte[] noLocals = fixture(false, location);
             assertSame(noLocals, LocalVariableStripper.strip(noLocals, true, false, Set.of()));
+            assertSame(noLocals, LocalVariableStripper.normalize(noLocals, true, false, Set.of()));
         }
+    }
+
+    @Test
+    void normalizesClassesWithNothingToStripLikeStrippedOnes() throws Exception {
+        byte[] plain = fixture(false);
+
+        byte[] normalized = LocalVariableStripper.normalize(plain, true, false, Set.of());
+
+        assertFalse(Arrays.equals(plain, normalized));
+        assertArrayEquals(LocalVariableStripper.strip(fixture(true), true, false, Set.of()), normalized);
+        assertArrayEquals(normalized, LocalVariableStripper.normalize(normalized, true, false, Set.of()));
+        assertEquals(metadata(plain), metadata(normalized));
+        Method method = new FixtureLoader().define(normalized).getMethod("echo", List.class);
+        assertEquals("value", method.getParameters()[0].getName());
+        List<String> input = List.of("retained");
+        assertSame(input, method.invoke(null, input));
     }
 
     @Test

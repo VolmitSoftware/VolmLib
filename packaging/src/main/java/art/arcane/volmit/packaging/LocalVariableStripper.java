@@ -62,21 +62,41 @@ public final class LocalVariableStripper {
     /**
      * Removes local variable tables and, when {@code parameterNames} is set, MethodParameters tables. A method keeps its
      * parameter names when one of its parameters carries an annotation named in {@code parameterNameAnnotations}: an
-     * internal class name or its trailing path segments, such as {@code director/annotations/Param}.
+     * internal class name or its trailing path segments, such as {@code director/annotations/Param}. A class with nothing
+     * to remove comes back as the same array.
      */
     public static byte[] strip(byte[] original, boolean localVariables, boolean parameterNames,
                                Set<String> parameterNameAnnotations) throws IOException {
+        return rewrite(original, localVariables, parameterNames, parameterNameAnnotations, false);
+    }
+
+    /**
+     * {@link #strip} that also rewrites classes with nothing to remove, so every class gets the same pool and attribute
+     * order and a jar of them compresses alike. A class with nothing to remove and attributes that cannot be rewritten
+     * comes back as the same array.
+     */
+    public static byte[] normalize(byte[] original, boolean localVariables, boolean parameterNames,
+                                   Set<String> parameterNameAnnotations) throws IOException {
+        return rewrite(original, localVariables, parameterNames, parameterNameAnnotations, true);
+    }
+
+    private static byte[] rewrite(byte[] original, boolean localVariables, boolean parameterNames,
+                                  Set<String> parameterNameAnnotations, boolean everyClass) throws IOException {
         try {
             ClassReader reader = new ClassReader(original);
             Set<String> namedMethods = parameterNames && !parameterNameAnnotations.isEmpty()
                     ? namedMethods(reader, parameterNameAnnotations) : Set.of();
-            if (!carriesTables(reader, original.length, localVariables, parameterNames, namedMethods)) {
+            boolean tables = carriesTables(reader, original.length, localVariables, parameterNames, namedMethods);
+            if (!tables && !everyClass) {
                 return original;
             }
             ProgramClass type = new ProgramClass();
             type.accept(new ProgramClassReader(new DataInputStream(new ByteArrayInputStream(original))));
             Set<String> unknownAttributes = unknownAttributes(type);
             if (!unknownAttributes.isEmpty()) {
+                if (!tables) {
+                    return original;
+                }
                 throw new IOException("Cannot rewrite debug metadata in " + reader.getClassName()
                         + " with unknown attributes: " + unknownAttributes);
             }

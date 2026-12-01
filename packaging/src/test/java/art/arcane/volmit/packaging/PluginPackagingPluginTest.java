@@ -27,6 +27,7 @@ import java.nio.file.StandardOpenOption;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Set;
@@ -41,6 +42,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -454,6 +456,20 @@ class PluginPackagingPluginTest {
         }
         try (ZipFile jar = new ZipFile(directory.resolve("build/libs/example.jar").toFile())) {
             assertNotNull(jar.getEntry("META-INF/maven/owned/pom.properties"));
+        }
+    }
+
+    @Test
+    void moddedArtifactRewritesClassesWithNothingToStrip() throws IOException {
+        fixture(1, "modded = true", false);
+        runner("jar").build();
+        byte[] compiled = Files.readAllBytes(directory.resolve("build/classes/java/main/lib/Kept.class"));
+        Set<String> annotations = Set.of(PackagingArtifact.DIRECTOR_PARAMETER);
+        assertSame(compiled, LocalVariableStripper.strip(compiled, true, true, annotations));
+        try (ZipFile jar = new ZipFile(directory.resolve("build/libs/example.jar").toFile())) {
+            byte[] packaged = jar.getInputStream(jar.getEntry("lib/Kept.class")).readAllBytes();
+            assertFalse(Arrays.equals(compiled, packaged));
+            assertArrayEquals(LocalVariableStripper.normalize(compiled, true, true, annotations), packaged);
         }
     }
 

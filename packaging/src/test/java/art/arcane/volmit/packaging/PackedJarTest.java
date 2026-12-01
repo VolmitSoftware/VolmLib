@@ -302,9 +302,9 @@ public class PackedJarTest {
         Files.write(standard, original);
         Files.write(compact, original);
         JarCompactor.compact(standard.toFile(), new JarCompactor.CompactionOptions(
-                Set.of(), List.of(), true, true, false, Set.of(), false, directory.resolve("compression-cache")));
+                Set.of(), List.of(), true, true, false, Set.of(), false, false, directory.resolve("compression-cache")));
         JarCompactor.compact(compact.toFile(), new JarCompactor.CompactionOptions(
-                Set.of(), List.of(), true, true, false, Set.of(), true, directory.resolve("compression-cache")));
+                Set.of(), List.of(), true, true, false, Set.of(), false, true, directory.resolve("compression-cache")));
         Map<String, byte[]> standardContents = PackedJar.readJar(standard);
         Map<String, byte[]> compactContents = PackedJar.readJar(compact);
         assertEquals(standardContents.keySet(), compactContents.keySet());
@@ -619,12 +619,12 @@ public class PackedJarTest {
         Path original = directory.resolve("original.jar");
         Files.write(original, PackedJar.writeJar(contents, false));
         JarCompactor.compact(original.toFile(), new JarCompactor.CompactionOptions(
-                Set.of(), List.of(), false, false, false, Set.of(), false, directory.resolve("ordinary-cache")));
+                Set.of(), List.of(), false, false, false, Set.of(), false, false, directory.resolve("ordinary-cache")));
         byte[] sourceBytes = Files.readAllBytes(original);
         Path expected = directory.resolve("compact.jar");
         Files.copy(original, expected);
         JarCompactor.compact(expected.toFile(), new JarCompactor.CompactionOptions(
-                Set.of(), List.of(), false, false, false, Set.of(), true, directory.resolve("expected-cache")));
+                Set.of(), List.of(), false, false, false, Set.of(), false, true, directory.resolve("expected-cache")));
         long budget = Files.size(expected);
         assertTrue(budget < sourceBytes.length);
         Path output = directory.resolve("selected.jar");

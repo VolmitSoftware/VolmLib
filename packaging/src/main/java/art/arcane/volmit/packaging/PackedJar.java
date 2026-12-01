@@ -473,7 +473,7 @@ public abstract class PackedJar extends DefaultTask {
         try {
             Files.write(temporary, ordinary);
             JarCompactor.compact(temporary.toFile(), new JarCompactor.CompactionOptions(
-                    Set.of(), List.of(), false, false, false, Set.of(), true, compressionCache));
+                    Set.of(), List.of(), false, false, false, Set.of(), false, true, compressionCache));
             return Files.readAllBytes(temporary);
         } finally {
             Files.deleteIfExists(temporary);

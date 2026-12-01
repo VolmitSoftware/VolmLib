@@ -14,6 +14,8 @@ import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.FileAttribute;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.Enumeration;
@@ -41,15 +43,21 @@ public final class JarCompactor {
         if (!Files.isRegularFile(source)) {
             throw new IOException("Cannot compact missing jar artifact: " + source);
         }
-        Path temporary = Files.createTempFile(source.getParent(), artifact.getName(), ".compact");
+        boolean posix = source.getFileSystem().supportedFileAttributeViews().contains("posix");
+        // Created like any new file (the umask applies), not owner-only like a plain temporary file. The jar ends with
+        // that mode either way: tools that write through temporary files leave owner-only jars, and writing over an
+        // existing jar keeps its mode, so a copied mode would stick through every later build.
+        FileAttribute<?>[] attributes = posix
+                ? new FileAttribute<?>[]{PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-rw-rw-"))}
+                : new FileAttribute<?>[0];
+        Path temporary = Files.createTempFile(source.getParent(), artifact.getName(), ".compact", attributes);
         try {
             Map<String, EntryIdentity> expected = rewrite(source, temporary, options);
             verify(temporary, expected);
             if (Files.size(temporary) < Files.size(source)) {
-                if (source.getFileSystem().supportedFileAttributeViews().contains("posix")) {
-                    Files.setPosixFilePermissions(temporary, Files.getPosixFilePermissions(source));
-                }
                 Files.move(temporary, source, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } else if (posix) {
+                Files.setPosixFilePermissions(source, Files.getPosixFilePermissions(temporary));
             }
         } catch (IOException | RuntimeException failure) {
             try {
@@ -106,8 +114,8 @@ public final class JarCompactor {
     private static EntryIdentity writeEntry(ZipFile input, ZipArchiveOutputStream output, ZipArchiveEntry entry,
                                            byte[] buffer, CompactionOptions options, ReleaseDeflater releaseDeflater)
             throws IOException {
-        boolean transformClass = (options.stripLocalVariables() || options.stripParameterNames())
-                && entry.getName().endsWith(".class");
+        boolean transformClass = (options.stripLocalVariables() || options.stripParameterNames()
+                || options.normalizeClasses()) && entry.getName().endsWith(".class");
         ZipArchiveEntry target = new ZipArchiveEntry(entry);
         target.setMethod(ZipEntry.DEFLATED);
         target.setCompressedSize(-1L);
@@ -120,10 +128,14 @@ public final class JarCompactor {
         ByteArrayOutputStream source = new ByteArrayOutputStream();
         EntryIdentity originalIdentity = copyEntry(input, source, entry, buffer);
         byte[] original = source.toByteArray();
-        byte[] content = transformClass
-                ? LocalVariableStripper.strip(original, options.stripLocalVariables(), options.stripParameterNames(),
-                        options.parameterNameAnnotations())
-                : original;
+        byte[] content = original;
+        if (transformClass && options.normalizeClasses()) {
+            content = LocalVariableStripper.normalize(original, options.stripLocalVariables(),
+                    options.stripParameterNames(), options.parameterNameAnnotations());
+        } else if (transformClass) {
+            content = LocalVariableStripper.strip(original, options.stripLocalVariables(),
+                    options.stripParameterNames(), options.parameterNameAnnotations());
+        }
         EntryIdentity identity = content == original ? originalIdentity : identity(content);
         target.setSize(identity.size());
         target.setCrc(identity.crc());
@@ -198,11 +210,12 @@ public final class JarCompactor {
     /**
      * @param removedPrefixes entries, directories included, whose names start with one of these are dropped
      * @param parameterNameAnnotations see {@link LocalVariableStripper#strip}
+     * @param normalizeClasses rewrites every class, see {@link LocalVariableStripper#normalize}
      */
     public record CompactionOptions(Set<String> removedEntries, List<String> removedPrefixes, boolean stripDirectories,
                                     boolean stripLocalVariables, boolean stripParameterNames,
-                                    Set<String> parameterNameAnnotations, boolean releaseCompression,
-                                    Path compressionCache) {
+                                    Set<String> parameterNameAnnotations, boolean normalizeClasses,
+                                    boolean releaseCompression, Path compressionCache) {
         public CompactionOptions {
             removedEntries = Set.copyOf(removedEntries);
             removedPrefixes = List.copyOf(removedPrefixes);

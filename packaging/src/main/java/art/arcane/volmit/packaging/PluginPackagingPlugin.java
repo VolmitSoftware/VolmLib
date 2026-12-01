@@ -269,7 +269,7 @@ public class PluginPackagingPlugin implements Plugin<Project> {
                 // Debug attributes go before ProGuard, so the class bytes it writes, which compress best, stay as written.
                 JarCompactor.compact(artifact, new JarCompactor.CompactionOptions(Set.of(), List.of(), false,
                         policy.isStripLocalVariables(), policy.isStripParameterNames(),
-                        Set.copyOf(policy.getParameterNameAnnotations()), false, compressionCache));
+                        Set.copyOf(policy.getParameterNameAnnotations()), false, false, compressionCache));
                 shrink = shrink(artifact, policy, report.getParentFile(), libraries, authoritativeLibraries, libraryCache, libraryWork);
             } else {
                 shrink = JarShrinker.ShrinkResult.skipped(skipReason, before);
@@ -284,9 +284,11 @@ public class PluginPackagingPlugin implements Plugin<Project> {
             Set<String> removedResources = JarReachability.unusedNativeNoise(artifact, removed);
             Set<String> removedEntries = new HashSet<>(removed);
             removedEntries.addAll(removedResources);
+            // No shrink rewrites mod jar classes, so compaction rewrites all of them, not only those with tables to drop.
             JarCompactor.compact(artifact, new JarCompactor.CompactionOptions(removedEntries, REMOVED_PREFIXES,
                     policy.isStripDirectories(), policy.isStripLocalVariables(), policy.isStripParameterNames(),
-                    Set.copyOf(policy.getParameterNameAnnotations()), policy.isReleaseCompression(), compressionCache));
+                    Set.copyOf(policy.getParameterNameAnnotations()), policy.isModded(), policy.isReleaseCompression(),
+                    compressionCache));
             JarArtifactAudit.write(artifact, policy, mode, report, before, removed, removedResources, shrink);
             task.getLogger().lifecycle("{}: {} -> {} bytes; shrink {} ({} classes, {} tolerated warnings, {} advice classes restored); {} unused dependency classes and {} unused native libraries removed",
                     artifact.getName(), before, artifact.length(), shrink.applied() ? "applied" : shrink.reason(),
