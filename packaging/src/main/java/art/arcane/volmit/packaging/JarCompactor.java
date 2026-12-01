@@ -210,12 +210,6 @@ public final class JarCompactor {
             Objects.requireNonNull(compressionCache, "compressionCache");
         }
 
-        public CompactionOptions(Set<String> removedEntries, boolean stripDirectories, boolean stripLocalVariables,
-                                 boolean releaseCompression, Path compressionCache) {
-            this(removedEntries, List.of(), stripDirectories, stripLocalVariables, false, Set.of(), releaseCompression,
-                    compressionCache);
-        }
-
         boolean removesPrefixOf(String name) {
             for (String prefix : removedPrefixes) {
                 if (name.startsWith(prefix)) {

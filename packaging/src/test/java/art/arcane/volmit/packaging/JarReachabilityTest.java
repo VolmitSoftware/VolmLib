@@ -315,7 +315,7 @@ class JarReachabilityTest {
     private void assertCompactedEntries(Path artifact, Map<String, byte[]> expected, Set<String> removed)
             throws IOException {
         JarCompactor.compact(artifact.toFile(), new JarCompactor.CompactionOptions(
-                removed, true, false, false, temporary.resolve("compression-cache")));
+                removed, List.of(), true, false, false, Set.of(), false, temporary.resolve("compression-cache")));
         try (JarFile jar = new JarFile(artifact.toFile())) {
             for (Map.Entry<String, byte[]> entry : expected.entrySet()) {
                 if (removed.contains(entry.getKey())) {

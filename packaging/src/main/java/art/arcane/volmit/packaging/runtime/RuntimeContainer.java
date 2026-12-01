@@ -33,7 +33,6 @@ import java.util.zip.CRC32;
  */
 public final class RuntimeContainer {
     public static final String ENTRY = "META-INF/volmit/runtime.xz";
-    private static final String LEGACY_ENTRY = "META-INF/volmit/runtime.jar.xz";
     private static final String METADATA = "META-INF/volmit/runtime.properties";
     private static final int MAGIC = 0x56504B31;
     private static final int MAXIMUM_ENTRIES = 0xFFFF;
@@ -151,7 +150,7 @@ public final class RuntimeContainer {
         List<String> outerNames = new ArrayList<>();
         for (JarEntry entry : outer.stream().toList()) {
             String name = entry.getName();
-            if (!entry.isDirectory() && !seen.contains(name) && !name.equals(ENTRY) && !name.equals(LEGACY_ENTRY)
+            if (!entry.isDirectory() && !seen.contains(name) && !name.equals(ENTRY)
                     && !name.equals(METADATA)) {
                 outerNames.add(name);
             }

@@ -6,7 +6,6 @@ import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.OutputStream;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
@@ -14,22 +13,15 @@ import java.lang.reflect.Field;
 import java.net.URISyntaxException;
 import java.net.URL;
 import java.net.URLClassLoader;
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.HexFormat;
 import java.util.Properties;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 import java.util.logging.Logger;
 
 public final class PackedRuntime {
-    private static final long MAXIMUM_BYTES = 256L * 1024 * 1024;
     private static final int DECODER_MEMORY_KIB = 128 * 1024;
     private static final String METADATA = "META-INF/volmit/runtime.properties";
-    private static final String PAYLOAD = "META-INF/volmit/runtime.jar.xz";
     private static Path runtime;
     private static RuntimeArchive archive;
     private static Field archiveField;
@@ -56,18 +48,9 @@ public final class PackedRuntime {
                     throw new IOException("Invalid embedded runtime checksum");
                 }
                 payload = cacheDirectory(pluginJar, pluginName).resolve(hash + ".jar");
-                JarEntry container = source.getJarEntry(RuntimeContainer.ENTRY);
-                if (container != null) {
-                    if (!RuntimeContainer.reusable(payload)) {
-                        try (InputStream input = new XZInputStream(source.getInputStream(container), DECODER_MEMORY_KIB)) {
-                            RuntimeContainer.restore(input, source, payload, hash);
-                        }
-                    }
-                } else if (Files.exists(payload)) {
-                    verify(payload, hash);
-                } else {
-                    try (InputStream input = resource(source, PAYLOAD)) {
-                        extract(input, payload, hash);
+                if (!RuntimeContainer.reusable(payload)) {
+                    try (InputStream input = new XZInputStream(resource(source, RuntimeContainer.ENTRY), DECODER_MEMORY_KIB)) {
+                        RuntimeContainer.restore(input, source, payload, hash);
                     }
                 }
             }
@@ -149,33 +132,6 @@ public final class PackedRuntime {
         return replacement;
     }
 
-    static void extract(InputStream compressed, Path target, String expectedHash) throws IOException {
-        Files.createDirectories(target.getParent());
-        Path temporary = Files.createTempFile(target.getParent(), ".runtime-", ".jar");
-        try {
-            MessageDigest digest = digest();
-            try (InputStream input = new XZInputStream(compressed, DECODER_MEMORY_KIB);
-                 OutputStream output = Files.newOutputStream(temporary)) {
-                copyAndHash(input, output, digest);
-            }
-            requireHash(digest.digest(), expectedHash);
-            Files.move(temporary, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-        } finally {
-            Files.deleteIfExists(temporary);
-        }
-    }
-
-    static void verify(Path payload, String expectedHash) throws IOException {
-        if (Files.size(payload) > MAXIMUM_BYTES) {
-            throw new IOException("Embedded runtime exceeds the size limit");
-        }
-        MessageDigest digest = digest();
-        try (InputStream input = Files.newInputStream(payload)) {
-            copyAndHash(input, OutputStream.nullOutputStream(), digest);
-        }
-        requireHash(digest.digest(), expectedHash);
-    }
-
     static Path cacheDirectory(Path pluginJar, String pluginName) {
         Path directory = pluginJar.toAbsolutePath().getParent();
         if (directory.getFileName().toString().equals(".paper-remapped")) {
@@ -217,34 +173,6 @@ public final class PackedRuntime {
     private static boolean temporaryLoader(ClassLoader loader) {
         return loader.getClass().getName()
                 .equals("io.papermc.paper.plugin.entrypoint.classloader.PaperSimplePluginClassLoader");
-    }
-
-    private static void copyAndHash(InputStream input, OutputStream output, MessageDigest digest) throws IOException {
-        byte[] buffer = new byte[65536];
-        long size = 0;
-        int count;
-        while ((count = input.read(buffer)) != -1) {
-            size += count;
-            if (size > MAXIMUM_BYTES) {
-                throw new IOException("Embedded runtime exceeds the size limit");
-            }
-            digest.update(buffer, 0, count);
-            output.write(buffer, 0, count);
-        }
-    }
-
-    private static MessageDigest digest() {
-        try {
-            return MessageDigest.getInstance("SHA-256");
-        } catch (NoSuchAlgorithmException failure) {
-            throw new IllegalStateException("SHA-256 is unavailable", failure);
-        }
-    }
-
-    private static void requireHash(byte[] actual, String expected) throws IOException {
-        if (!HexFormat.of().formatHex(actual).equals(expected)) {
-            throw new IOException("Embedded runtime checksum does not match");
-        }
     }
 
     static final class RuntimeArchive extends JarFile {

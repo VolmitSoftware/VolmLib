@@ -46,7 +46,6 @@ public class PackagingArtifact implements Named {
     private List<String> packedEntrypoints = new ArrayList<>();
     private List<String> packedJarAccessors = new ArrayList<>();
     private List<String> packedPayloadOnlyPrefixes = new ArrayList<>();
-    private boolean packedCompactPayload;
     private List<String> prunePrefixes = new ArrayList<>();
     private List<String> keepPrefixes = new ArrayList<>();
     private List<String> requiredEntries = new ArrayList<>();
@@ -210,16 +209,11 @@ public class PackagingArtifact implements Named {
         this.packedJarAccessors = List.copyOf(packedJarAccessors);
     }
 
-    public boolean isPackedCompactPayload() {
-        return packedCompactPayload;
-    }
-
-    /**
-     * Stores the XZ payload without zip headers and without the entries the outer jar already holds; the runtime
-     * rebuilds its jar from both on first start. Tools that read the payload must use {@link PackedJar#readRuntime}.
-     */
+    /** Consumer build files may still set this to true. */
     public void setPackedCompactPayload(boolean packedCompactPayload) {
-        this.packedCompactPayload = packedCompactPayload;
+        if (!packedCompactPayload) {
+            throw new GradleException("packedCompactPayload = false is gone: the compact payload is the only packed format");
+        }
     }
 
     public List<String> getPackedPayloadOnlyPrefixes() {
