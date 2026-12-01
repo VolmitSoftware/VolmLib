@@ -63,7 +63,7 @@ public abstract class VerifyLoggingPolicy extends DefaultTask {
             String[] lines = new String(Files.readAllBytes(source.toPath()), StandardCharsets.UTF_8).split("\\R", -1);
             for (int index = 0; index < lines.length; index++) {
                 for (String pattern : patterns) {
-                    if (!lines[index].contains(pattern)) {
+                    if (!mentions(lines[index], pattern)) {
                         continue;
                     }
                     if (!exempt(exemptions, relative, pattern)) {
@@ -88,6 +88,22 @@ public abstract class VerifyLoggingPolicy extends DefaultTask {
             throw new GradleException("Logging policy exemptions only shrink - these entries in "
                     + getAllowlistLocation().get() + " no longer match anything:\n  " + String.join("\n  ", stale));
         }
+    }
+
+    private boolean mentions(String line, String pattern) {
+        boolean boundedStart = Character.isJavaIdentifierPart(pattern.charAt(0));
+        boolean boundedEnd = Character.isJavaIdentifierPart(pattern.charAt(pattern.length() - 1));
+        int from = line.indexOf(pattern);
+        while (from >= 0) {
+            int end = from + pattern.length();
+            boolean startsIdentifier = !boundedStart || from == 0 || !Character.isJavaIdentifierPart(line.charAt(from - 1));
+            boolean endsIdentifier = !boundedEnd || end == line.length() || !Character.isJavaIdentifierPart(line.charAt(end));
+            if (startsIdentifier && endsIdentifier) {
+                return true;
+            }
+            from = line.indexOf(pattern, from + 1);
+        }
+        return false;
     }
 
     private boolean exempt(List<LoggingPolicyExemption> exemptions, String relative, String pattern) {

@@ -39,6 +39,28 @@ class VerifyLoggingPolicyTest {
     }
 
     @Test
+    void identifiersThatOnlyContainAForbiddenNameAreNotViolations() throws IOException {
+        fixture("");
+        source("owned/Targets.java", """
+                package owned;
+
+                public class Targets {
+                    public Object swap(RenderSystem RenderSystem, Object next) {
+                        Object previous = RenderSystem.outputColorTextureOverride;
+                        RenderSystem.outputColorTextureOverride = next;
+                        return previous;
+                    }
+
+                    public static class RenderSystem {
+                        public Object outputColorTextureOverride;
+                    }
+                }
+                """);
+        BuildResult result = runner("verifyLoggingPolicy").build();
+        assertEquals(TaskOutcome.SUCCESS, result.task(":verifyLoggingPolicy").getOutcome());
+    }
+
+    @Test
     void fleetDefaultsCoverStackTracesAndConsoleSenders() throws IOException {
         fixture("");
         source("owned/Traces.java", """
