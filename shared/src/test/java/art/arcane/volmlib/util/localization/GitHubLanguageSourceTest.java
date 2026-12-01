@@ -124,6 +124,15 @@ public class GitHubLanguageSourceTest {
     }
 
     @Test
+    public void fetchesAFileBetweenThreeAndEightMebibytes() throws IOException {
+        byte[] large = new byte[5 * 1024 * 1024];
+        java.util.Arrays.fill(large, (byte) 'x');
+        file.set(large);
+
+        assertArrayEquals(large, source.fetch("fr_FR", REVISION));
+    }
+
+    @Test
     public void fetchesFilesAtAnImmutableRevision() throws IOException {
         byte[] bytes = source.fetch("fr_fr", REVISION);
 

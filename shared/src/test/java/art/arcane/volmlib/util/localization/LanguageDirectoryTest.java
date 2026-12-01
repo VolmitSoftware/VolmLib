@@ -109,8 +109,18 @@ public class LanguageDirectoryTest {
             directory.read("large");
             fail("Accepted an oversized file");
         } catch (IOException expected) {
-            assertTrue(expected.getMessage().contains("3 MiB"));
+            assertTrue(expected.getMessage().contains("8 MiB"));
         }
         assertEquals("ok", LanguageDirectory.decode("ok".getBytes(StandardCharsets.UTF_8)));
+    }
+
+    @Test
+    public void aFileBetweenThreeAndEightMebibytesLoads() throws IOException {
+        Path root = temporaryFolder.newFolder("languages").toPath();
+        String content = "key = \"" + "\u0436".repeat(2 * 1024 * 1024) + "\"\n";
+        Files.writeString(root.resolve("ru_RU.toml"), content, StandardCharsets.UTF_8);
+
+        assertTrue(Files.size(root.resolve("ru_RU.toml")) > 3L * 1024L * 1024L);
+        assertEquals(content, new LanguageDirectory(root).read("ru_RU"));
     }
 }

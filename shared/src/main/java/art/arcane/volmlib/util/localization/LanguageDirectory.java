@@ -22,7 +22,9 @@ public final class LanguageDirectory {
     public static final Pattern LOCALE_PATTERN = Pattern.compile("[A-Za-z0-9_-]{2,32}");
     public static final String EXTENSION = ".toml";
     public static final String UPSTREAM_DIRECTORY = ".upstream";
-    public static final long MAXIMUM_BYTES = 3L * 1024L * 1024L;
+    /** Largest language file that is read, edited or downloaded. */
+    public static final long MAXIMUM_BYTES = 8L * 1024L * 1024L;
+    static final String TOO_LARGE = "Language file exceeds the " + MAXIMUM_BYTES / (1024L * 1024L) + " MiB safety limit";
 
     private final Path root;
 
@@ -138,14 +140,14 @@ public final class LanguageDirectory {
             throw new IOException("Language path is not a regular file: " + path.getFileName());
         }
         if (Files.size(path) > MAXIMUM_BYTES) {
-            throw new IOException("Language file exceeds the 3 MiB safety limit");
+            throw new IOException(TOO_LARGE);
         }
         byte[] bytes;
         try (InputStream stream = Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS)) {
             bytes = stream.readNBytes((int) MAXIMUM_BYTES + 1);
         }
         if (bytes.length > MAXIMUM_BYTES) {
-            throw new IOException("Language file exceeds the 3 MiB safety limit");
+            throw new IOException(TOO_LARGE);
         }
         return decode(bytes);
     }

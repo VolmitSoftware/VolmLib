@@ -79,13 +79,23 @@ public class LanguageFileEditorTest {
     }
 
     @Test
+    public void aFileBetweenThreeAndEightMebibytesIsEdited() throws IOException {
+        Path file = existing("x".repeat(4 * 1024 * 1024));
+        String edited = "y".repeat(5 * 1024 * 1024);
+
+        assertEquals(Integer.valueOf(4 * 1024 * 1024), LanguageFileEditor.update(file,
+            content -> new LanguageFileEditor.Prepared<>(edited, content.length())));
+        assertEquals(5L * 1024L * 1024L, Files.size(file));
+    }
+
+    @Test
     public void oversizedFilesAndUtf8OutputAreRejected() throws IOException {
-        Path file = existing("x".repeat(3 * 1024 * 1024 + 1));
+        Path file = existing("x".repeat(8 * 1024 * 1024 + 1));
         assertThrows(IOException.class, () -> LanguageFileEditor.update(file,
                 content -> new LanguageFileEditor.Prepared<>("new", true)));
         Files.writeString(file, "original");
         assertThrows(IOException.class, () -> LanguageFileEditor.update(file,
-                content -> new LanguageFileEditor.Prepared<>("é".repeat(3 * 512 * 1024 + 1), true)));
+                content -> new LanguageFileEditor.Prepared<>("é".repeat(8 * 512 * 1024 + 1), true)));
         assertThrows(IOException.class, () -> LanguageFileEditor.update(file,
                 content -> new LanguageFileEditor.Prepared<>("\uD800", true)));
         assertEquals("original", Files.readString(file));

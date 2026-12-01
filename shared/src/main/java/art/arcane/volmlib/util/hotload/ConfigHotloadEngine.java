@@ -8,6 +8,7 @@ import com.google.gson.annotations.SerializedName;
 import art.arcane.volmlib.util.VolmLog;
 import art.arcane.volmlib.util.io.FileWatcher;
 import art.arcane.volmlib.util.io.FolderWatcher;
+import art.arcane.volmlib.util.localization.LanguageDirectory;
 
 import java.io.File;
 import java.io.IOException;
@@ -52,7 +53,8 @@ public class ConfigHotloadEngine {
     public static final long DEFAULT_FULL_WATCH_SCAN_WINDOW_MS = 5_000L;
     public static final long DEFAULT_SIGNATURE_SCAN_WINDOW_MS = 2_500L;
     public static final long DEFAULT_HOTLOAD_COOLDOWN_MS = 3_000L;
-    private static final long MAX_RECONCILIATION_FILE_BYTES = 3L * 1024L * 1024L;
+    /** Language files are watched too, so the largest file read matches the language file limit. */
+    private static final long MAX_RECONCILIATION_FILE_BYTES = LanguageDirectory.MAXIMUM_BYTES;
     private static final long RECONCILIATION_BYTE_BUDGET = 8L * 1024L * 1024L;
     private static final long RECONCILIATION_TIME_BUDGET_NANOS = TimeUnit.MILLISECONDS.toNanos(10L);
     static final int RECONCILIATION_FILE_BUDGET = 32;
@@ -1184,7 +1186,7 @@ public class ConfigHotloadEngine {
 
     /**
      * {@code normalizedContent} is null when the file is gone (signature {@code "missing"}) or unreadable;
-     * {@code failure} says why an existing file could not be read, such as one over 3 MiB. A snapshot with a
+     * {@code failure} says why an existing file could not be read, such as one over the size limit. A snapshot with a
      * failure never reaches the apply function.
      */
     public record StableContentSnapshot(File file, String signature, String normalizedContent, String failure,

@@ -750,7 +750,7 @@ public class ConfigHotloadEngineTest {
 
         try {
             engine.configure(100L, 250L, List.of(file), List.of());
-            Files.writeString(file.toPath(), "value = 2\n#" + "x".repeat(3 * 1024 * 1024) + "\n", StandardCharsets.UTF_8);
+            Files.writeString(file.toPath(), "value = 2\n#" + "x".repeat(8 * 1024 * 1024) + "\n", StandardCharsets.UTF_8);
             ConfigHotloadEngine.StableContentSnapshot oversized = awaitTouchedSnapshot(engine, file);
             assertNull(oversized.normalizedContent());
             assertTrue(oversized.failure().contains("larger than"));

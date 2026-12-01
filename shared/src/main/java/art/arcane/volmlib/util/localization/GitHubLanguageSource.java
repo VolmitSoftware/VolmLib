@@ -26,7 +26,7 @@ import java.util.regex.Pattern;
 public final class GitHubLanguageSource {
     public static final URI API_ROOT = URI.create("https://api.github.com/");
     public static final URI RAW_ROOT = URI.create("https://raw.githubusercontent.com/");
-    public static final int MAXIMUM_FILE_BYTES = 3 * 1024 * 1024;
+    public static final int MAXIMUM_FILE_BYTES = (int) LanguageDirectory.MAXIMUM_BYTES;
     private static final int MAXIMUM_API_BYTES = 64 * 1024;
     private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(3L);
     private static final Duration API_TIMEOUT = Duration.ofSeconds(10L);
