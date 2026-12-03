@@ -3,6 +3,7 @@ package art.arcane.volmlib.util.noise;
 import art.arcane.volmlib.util.math.RNG;
 import org.junit.Test;
 
+import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.BitSet;
 import java.util.List;
@@ -15,6 +16,9 @@ public class CNGCoordinateCacheTest {
     public void alignedCoordinatesUseTheCacheAndRarelyCollideWithTheirTranspose() throws Exception {
         Method slot = CNG.class.getDeclaredMethod("coordSlot", long.class, long.class, int.class);
         slot.setAccessible(true);
+        int capacity = coordCacheSize();
+        int keys = 128 * 128;
+        double expectedOccupied = capacity * (1D - Math.exp(-(double) keys / capacity));
         for (int salt : new int[]{1, 12345, Integer.MIN_VALUE, Integer.MAX_VALUE}) {
             for (int spacing : new int[]{1, 4, 16, 64}) {
                 BitSet occupied = new BitSet();
@@ -30,20 +34,22 @@ public class CNGCoordinateCacheTest {
                         }
                     }
                 }
-                assertTrue("occupied=" + occupied.cardinality(), occupied.cardinality() > 12_000);
+                assertTrue("occupied=" + occupied.cardinality(), occupied.cardinality() > expectedOccupied * 0.8D);
                 assertTrue("transpose collisions=" + transposedCollisions, transposedCollisions < 128);
             }
         }
     }
 
     @Test
-    public void repeatedIntegerSweepsReuseMostSignedSamplesInBothDimensions() {
+    public void repeatedIntegerSweepsReuseMostSignedSamplesInBothDimensions() throws Exception {
+        int rows = Math.max(1, coordCacheSize() / 512);
+        int samples = 128 * rows;
         for (boolean threeDimensions : new boolean[]{false, true}) {
             CountingNoise source = new CountingNoise();
             CNG noise = new CNG(new RNG(17L), source, 1D, 1);
             for (int pass = 0; pass < 2; pass++) {
                 for (int x = 0; x < 128; x++) {
-                    for (int z = 0; z < 128; z++) {
+                    for (int z = 0; z < rows; z++) {
                         double actual = threeDimensions
                                 ? noise.noiseFastSigned3D(x, 17D, z)
                                 : noise.noiseFastSigned2D(x, z);
@@ -51,7 +57,7 @@ public class CNGCoordinateCacheTest {
                     }
                 }
             }
-            assertTrue("provider calls=" + source.calls, source.calls < 24_576);
+            assertTrue("provider calls=" + source.calls, source.calls < samples * 3 / 2);
         }
     }
 
@@ -87,6 +93,12 @@ public class CNGCoordinateCacheTest {
             assertBits(x * 1D, noise.noiseFastSigned3D(x, 11D, 7D));
             assertEquals(before + 2, source.calls);
         }
+    }
+
+    private static int coordCacheSize() throws Exception {
+        Field size = CNG.class.getDeclaredField("COORD_CACHE_SIZE");
+        size.setAccessible(true);
+        return size.getInt(null);
     }
 
     private static void assertBits(double expected, double actual) {

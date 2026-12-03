@@ -1195,30 +1195,29 @@ public class CNG {
         }
     }
 
-    private static final int COORD_CACHE_SIZE = 1 << 16;
+    private static final int COORD_CACHE_LONGS_PER_SLOT = 4;
+    private static final int COORD_CACHE_SIZE = RegionBoundedTable.slots(COORD_CACHE_LONGS_PER_SLOT, 1 << 16);
     private static final int COORD_CACHE_MASK = COORD_CACHE_SIZE - 1;
     private static final int SIGNED_MEMO_CAPACITY = 128;
-    private static final ThreadLocal<SignedCaches> SIGNED_CACHES = ThreadLocal.withInitial(SignedCaches::new);
+    private static final ScratchPool<SignedCaches> SIGNED_CACHES = new ScratchPool<>(SignedCaches::new);
 
     /**
-     * Per-thread signed-noise caches. The coordinate tables keep root results across calls (key words and the
-     * raw value bits interleaved, so a probe touches two cache lines instead of five). Fracture levels below a
-     * root repeat only the rotated coordinates of that one sample, so they use a small memo that lives for one
-     * root call and stays in L1.
+     * Signed-noise caches leased from a pool for one root call. The coordinate tables keep root results across
+     * calls (key words and the raw value bits interleaved, so a probe touches two cache lines instead of five).
+     * Fracture levels below a root repeat only the rotated coordinates of that one sample, so they use a small memo
+     * that lives for one root call and stays in L1.
      */
-    private static final class SignedCaches {
+    private static final class SignedCaches extends ScratchPool.Lease {
         private Object[] owners2D;
         private long[] entries2D;
         private Object[] owners3D;
         private long[] entries3D;
         private final SignedMemo memo2D = new SignedMemo();
         private final SignedMemo memo3D = new SignedMemo();
-        private boolean active;
 
         private void clearMemos() {
             memo2D.clear();
             memo3D.clear();
-            active = false;
         }
     }
 
@@ -1278,33 +1277,33 @@ public class CNG {
     public double noiseFastSigned2D(double x, double z) {
         long kx = Double.doubleToRawLongBits(x);
         long kz = Double.doubleToRawLongBits(z);
-        SignedCaches caches = SIGNED_CACHES.get();
         Object identity = coordCacheIdentity();
         int slot = coordSlot(kx, kz, coordCacheSalt());
         int entry = slot << 2;
-        if (caches.entries2D == null) {
-            caches.owners2D = new Object[COORD_CACHE_SIZE];
-            caches.entries2D = new long[COORD_CACHE_SIZE * 4];
-        }
-        long[] entries = caches.entries2D;
-        if (caches.owners2D[slot] == identity && entries[entry] == kx && entries[entry + 1] == kz) {
-            return Double.longBitsToDouble(entries[entry + 2]);
-        }
-        boolean root = !caches.active;
-        caches.active = true;
-        double computed;
+        SignedCaches caches = SIGNED_CACHES.acquire();
         try {
-            computed = computeNoiseFastSigned2D(x, z, caches);
-        } finally {
-            if (root) {
+            if (caches.entries2D == null) {
+                caches.owners2D = new Object[COORD_CACHE_SIZE];
+                caches.entries2D = new long[COORD_CACHE_SIZE * COORD_CACHE_LONGS_PER_SLOT];
+            }
+            long[] entries = caches.entries2D;
+            if (caches.owners2D[slot] == identity && entries[entry] == kx && entries[entry + 1] == kz) {
+                return Double.longBitsToDouble(entries[entry + 2]);
+            }
+            double computed;
+            try {
+                computed = computeNoiseFastSigned2D(x, z, caches);
+            } finally {
                 caches.clearMemos();
             }
+            caches.owners2D[slot] = identity;
+            entries[entry] = kx;
+            entries[entry + 1] = kz;
+            entries[entry + 2] = Double.doubleToRawLongBits(computed);
+            return computed;
+        } finally {
+            caches.release();
         }
-        caches.owners2D[slot] = identity;
-        entries[entry] = kx;
-        entries[entry + 1] = kz;
-        entries[entry + 2] = Double.doubleToRawLongBits(computed);
-        return computed;
     }
 
     private double fractureSigned2D(double x, double z, SignedCaches caches) {
@@ -1353,35 +1352,35 @@ public class CNG {
         long kx = Double.doubleToRawLongBits(x);
         long ky = Double.doubleToRawLongBits(y);
         long kz = Double.doubleToRawLongBits(z);
-        SignedCaches caches = SIGNED_CACHES.get();
         Object identity = coordCacheIdentity();
         int slot = coordSlot(kx ^ Long.rotateLeft(ky, 21), kz, coordCacheSalt());
         int entry = slot << 2;
-        if (caches.entries3D == null) {
-            caches.owners3D = new Object[COORD_CACHE_SIZE];
-            caches.entries3D = new long[COORD_CACHE_SIZE * 4];
-        }
-        long[] entries = caches.entries3D;
-        if (caches.owners3D[slot] == identity && entries[entry] == kx && entries[entry + 1] == ky
-                && entries[entry + 2] == kz) {
-            return Double.longBitsToDouble(entries[entry + 3]);
-        }
-        boolean root = !caches.active;
-        caches.active = true;
-        double computed;
+        SignedCaches caches = SIGNED_CACHES.acquire();
         try {
-            computed = computeNoiseFastSigned3D(x, y, z, caches);
-        } finally {
-            if (root) {
+            if (caches.entries3D == null) {
+                caches.owners3D = new Object[COORD_CACHE_SIZE];
+                caches.entries3D = new long[COORD_CACHE_SIZE * COORD_CACHE_LONGS_PER_SLOT];
+            }
+            long[] entries = caches.entries3D;
+            if (caches.owners3D[slot] == identity && entries[entry] == kx && entries[entry + 1] == ky
+                    && entries[entry + 2] == kz) {
+                return Double.longBitsToDouble(entries[entry + 3]);
+            }
+            double computed;
+            try {
+                computed = computeNoiseFastSigned3D(x, y, z, caches);
+            } finally {
                 caches.clearMemos();
             }
+            caches.owners3D[slot] = identity;
+            entries[entry] = kx;
+            entries[entry + 1] = ky;
+            entries[entry + 2] = kz;
+            entries[entry + 3] = Double.doubleToRawLongBits(computed);
+            return computed;
+        } finally {
+            caches.release();
         }
-        caches.owners3D[slot] = identity;
-        entries[entry] = kx;
-        entries[entry + 1] = ky;
-        entries[entry + 2] = kz;
-        entries[entry + 3] = Double.doubleToRawLongBits(computed);
-        return computed;
     }
 
     private double fractureSigned3D(double x, double y, double z, SignedCaches caches) {
