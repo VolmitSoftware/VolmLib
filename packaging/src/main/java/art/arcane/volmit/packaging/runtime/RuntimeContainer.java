@@ -27,14 +27,15 @@ import java.util.jar.JarFile;
 import java.util.zip.CRC32;
 
 /**
- * The compact runtime payload: one name table, then every entry's bytes, with no zip headers, and without the entries
- * the outer jar already holds. The runtime rebuilds an ordinary stored jar from it and those outer entries on first
+ * The compact runtime payload: one name table, then the head of every entry, then the rest of every entry, with no zip
+ * headers, and without the entries the outer jar already holds. A class's head is its constant pool, and other entries
+ * have none: pools kept together and code kept together compress smaller than whole classes in a row. The runtime rebuilds an ordinary stored jar from it and those outer entries on first
  * start, so the loaded jar holds exactly what the packer started from.
  */
 public final class RuntimeContainer {
     public static final String ENTRY = "META-INF/volmit/runtime.xz";
     private static final String METADATA = "META-INF/volmit/runtime.properties";
-    private static final int MAGIC = 0x56504B31;
+    private static final int MAGIC = 0x56504B32;
     private static final int MAXIMUM_ENTRIES = 0xFFFF;
     private static final long MAXIMUM_BYTES = 256L * 1024 * 1024;
 
@@ -54,9 +55,14 @@ public final class RuntimeContainer {
                 requireName(entry.getKey());
                 output.writeUTF(entry.getKey());
                 output.writeInt(entry.getValue().length);
+                output.writeInt(head(entry.getKey(), entry.getValue()));
             }
-            for (byte[] content : entries.values()) {
-                output.write(content);
+            for (Map.Entry<String, byte[]> entry : entries.entrySet()) {
+                output.write(entry.getValue(), 0, head(entry.getKey(), entry.getValue()));
+            }
+            for (Map.Entry<String, byte[]> entry : entries.entrySet()) {
+                int head = head(entry.getKey(), entry.getValue());
+                output.write(entry.getValue(), head, entry.getValue().length - head);
             }
         }
         return bytes.toByteArray();
@@ -119,6 +125,7 @@ public final class RuntimeContainer {
         }
         List<String> names = new ArrayList<>(count);
         int[] sizes = new int[count];
+        int[] heads = new int[count];
         Set<String> seen = new HashSet<>();
         long total = 0;
         for (int index = 0; index < count; index++) {
@@ -133,13 +140,25 @@ public final class RuntimeContainer {
             if (sizes[index] < 0 || total > MAXIMUM_BYTES) {
                 throw new IOException("Embedded runtime exceeds the size limit");
             }
+            heads[index] = input.readInt();
+            if (heads[index] < 0 || heads[index] > sizes[index]) {
+                throw new IOException("Embedded runtime container has an invalid entry head");
+            }
         }
+        byte[][] contents = new byte[count][];
         for (int index = 0; index < count; index++) {
-            byte[] content = input.readNBytes(sizes[index]);
-            if (content.length != sizes[index]) {
+            contents[index] = new byte[sizes[index]];
+            if (input.readNBytes(contents[index], 0, heads[index]) != heads[index]) {
                 throw new IOException("Embedded runtime container is truncated");
             }
-            sink.accept(names.get(index), content);
+        }
+        for (int index = 0; index < count; index++) {
+            int rest = sizes[index] - heads[index];
+            if (input.readNBytes(contents[index], heads[index], rest) != rest) {
+                throw new IOException("Embedded runtime container is truncated");
+            }
+            sink.accept(names.get(index), contents[index]);
+            contents[index] = null;
         }
         if (input.read() != -1) {
             throw new IOException("Embedded runtime container has trailing data");
@@ -161,6 +180,40 @@ public final class RuntimeContainer {
                 sink.accept(name, entry.readNBytes((int) MAXIMUM_BYTES));
             }
         }
+    }
+
+    /** The length of a class's header and constant pool, or 0 when {@code content} is not a class this can parse. */
+    private static int head(String name, byte[] content) {
+        if (!name.endsWith(".class") || content.length < 10) {
+            return 0;
+        }
+        int count = ((content[8] & 0xFF) << 8) | (content[9] & 0xFF);
+        int position = 10;
+        for (int index = 1; index < count; index++) {
+            if (position >= content.length) {
+                return 0;
+            }
+            int tag = content[position] & 0xFF;
+            switch (tag) {
+                case 1 -> {
+                    if (position + 3 > content.length) {
+                        return 0;
+                    }
+                    position += 3 + (((content[position + 1] & 0xFF) << 8) | (content[position + 2] & 0xFF));
+                }
+                case 3, 4, 9, 10, 11, 12, 17, 18 -> position += 5;
+                case 5, 6 -> {
+                    position += 9;
+                    index++;
+                }
+                case 7, 8, 16, 19, 20 -> position += 3;
+                case 15 -> position += 4;
+                default -> {
+                    return 0;
+                }
+            }
+        }
+        return position <= content.length ? position : 0;
     }
 
     private static void requireName(String name) throws IOException {

@@ -882,6 +882,7 @@ public class PackedJarTest {
             for (int index = 0; index < count; index++) {
                 names.add(input.readUTF());
                 input.readInt();
+                input.readInt();
             }
             return names;
         }
