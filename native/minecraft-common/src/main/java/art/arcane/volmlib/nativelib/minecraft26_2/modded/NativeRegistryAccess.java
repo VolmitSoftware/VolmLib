@@ -39,10 +39,12 @@ import net.minecraft.world.level.block.state.properties.Property;
 import net.minecraft.world.level.storage.loot.LootTable;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Supplier;
 import java.util.function.Consumer;
 
@@ -94,6 +96,20 @@ public final class NativeRegistryAccess {
         }
         EntityType<?> type = BuiltInRegistries.ENTITY_TYPE.getValue(identifier);
         return ModdedEntityType.of(type, identifier.toString());
+    }
+
+    /**
+     * The block keys in a block tag, or null when no block carries it. Tags bind when datapacks load, so a
+     * read before the server is ready answers null.
+     */
+    public Set<String> blockTagMembers(String tag) {
+        Set<String> members = new HashSet<>();
+        for (Block block : BuiltInRegistries.BLOCK) {
+            if (block.builtInRegistryHolder().tags().anyMatch(key -> key.location().toString().equals(tag))) {
+                members.add(BuiltInRegistries.BLOCK.getKey(block).toString());
+            }
+        }
+        return members.isEmpty() ? null : members;
     }
 
     public List<String> blockKeys() {
