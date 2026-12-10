@@ -13,7 +13,7 @@ public final class ModdedHeightmaps {
         SimpleBitStorage storage = new SimpleBitStorage(Mth.ceillog2(height + 1), 256);
         for (int z = 0; z < 16; z++) {
             for (int x = 0; x < 16; x++) {
-                int value = Mth.clamp(heightResolver.applyAsInt(x, z), 0, height);
+                int value = Math.clamp(heightResolver.applyAsInt(x, z), 0, height);
                 storage.set(x + z * 16, value);
             }
         }

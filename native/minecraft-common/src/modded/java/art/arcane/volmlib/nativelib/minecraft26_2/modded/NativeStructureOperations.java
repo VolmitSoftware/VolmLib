@@ -298,10 +298,9 @@ public final class NativeStructureOperations {
                     templateManager,
                     seed,
                     chunkPos,
-                    0,
                     level,
                     biome -> true);
-            if (start == null || !start.isValid()) {
+            if (start == null) {
                 return null;
             }
             BoundingBox box = start.getBoundingBox();

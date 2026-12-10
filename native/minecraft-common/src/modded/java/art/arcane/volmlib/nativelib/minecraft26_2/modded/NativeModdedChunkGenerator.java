@@ -24,6 +24,7 @@ import net.minecraft.core.Holder;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.HolderSet;
 import net.minecraft.core.Registry;
+import net.minecraft.core.HolderGetter;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
@@ -36,12 +37,10 @@ import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelHeightAccessor;
-import net.minecraft.world.level.NoiseColumn;
 import net.minecraft.world.level.StructureManager;
 import net.minecraft.world.level.WorldGenLevel;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.Climate;
-import net.minecraft.world.level.biome.BiomeManager;
 import art.arcane.volmlib.nativelib.minecraft26_2.modded.NativeBiomeResolver;
 import net.minecraft.world.level.biome.MobSpawnSettings;
 import net.minecraft.world.level.block.Blocks;
@@ -49,12 +48,15 @@ import net.minecraft.world.level.block.EntityBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkAccess;
+import net.minecraft.world.level.chunk.PalettedContainerFactory;
+import net.minecraft.world.level.chunk.ProtoChunk;
 import net.minecraft.world.level.chunk.ChunkGenerator;
 import net.minecraft.world.level.chunk.ChunkGeneratorStructureState;
 import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.LegacyRandomSource;
+import net.minecraft.world.level.levelgen.NoiseColumn;
 import net.minecraft.world.level.levelgen.RandomState;
 import net.minecraft.world.level.levelgen.RandomSupport;
 import net.minecraft.world.level.levelgen.WorldgenRandom;
@@ -64,6 +66,7 @@ import net.minecraft.world.level.levelgen.structure.Structure;
 import net.minecraft.world.level.levelgen.structure.StructureSet;
 import net.minecraft.world.level.levelgen.structure.StructureStart;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplateManager;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.HashMap;
@@ -75,6 +78,7 @@ import java.util.Set;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import java.util.function.BiConsumer;
 import java.util.function.IntBinaryOperator;
 import art.arcane.volmlib.nativelib.terrain.NativeModdedBiomePolicy;
 import art.arcane.volmlib.nativelib.terrain.NativeGenerationScope;
@@ -218,8 +222,18 @@ public final class NativeModdedChunkGenerator<C, P extends StructureStartPlan, O
     }
 
     @Override
-    public void addDebugScreenInfo(List<String> info, RandomState state, BlockPos pos, SamplerContext samplerContext) {
+    public void addDebugScreenInfo(BiConsumer<String, String> addFact, RandomState state, BlockPos pos,
+                                   SamplerContext samplerContext) {
+        List<String> info = new ArrayList<>();
         policy.addDebugInformation(info);
+        for (String line : info) {
+            int separator = line.indexOf(": ");
+            if (separator < 0) {
+                addFact.accept(line, "");
+            } else {
+                addFact.accept(line.substring(0, separator), line.substring(separator + 2));
+            }
+        }
     }
 
     @Override
@@ -346,8 +360,8 @@ public final class NativeModdedChunkGenerator<C, P extends StructureStartPlan, O
     }
 
     @Override
-    public CompletableFuture<ChunkAccess> createBiomes(RandomState randomState, Blender blender,
-                                                       StructureManager structureManager, ChunkAccess chunk) {
+    public CompletableFuture<ChunkAccess> createNoiseBiomes(RandomState randomState, Blender blender,
+                                                            ProtoChunk chunk, PalettedContainerFactory containerFactory) {
         C current = engine();
         ChunkPos chunkPos = chunk.getPos();
         try (NativeGenerationRoute route = openHistoryRoute(
@@ -355,7 +369,7 @@ public final class NativeModdedChunkGenerator<C, P extends StructureStartPlan, O
              NativeGenerationScope runtimeScope = openHistoryRuntimeScope(route);
              NativeGenerationLease lease = policy.lease(current, "modded_create_biomes");
              NativeGenerationScope ignored = policy.context(current, lease.sessionId())) {
-            chunk.fillBiomesFromNoise(structureBiomeSource.visibleResolver(
+            chunk.fillNoiseBiomesFromNoise(containerFactory, structureBiomeSource.visibleResolver(
                     randomState.createClimateSampler(SamplerContext.builder().enableCaches().build())));
             return CompletableFuture.completedFuture(chunk);
         }
@@ -363,7 +377,7 @@ public final class NativeModdedChunkGenerator<C, P extends StructureStartPlan, O
 
     @Override
     public CompletableFuture<ChunkAccess> buildTerrain(ChunkAccess chunk, Blender blender, RandomState randomState,
-                                                       StructureManager structureManager, BiomeManager biomeManager,
+                                                       StructureManager structureManager,
                                                        WorldGenRegion carverBiomeRegion, Set<Holder<Biome>> possibleBiomes) {
         C generationEngine = engine();
         ChunkPos pos = chunk.getPos();
@@ -600,9 +614,10 @@ public final class NativeModdedChunkGenerator<C, P extends StructureStartPlan, O
     }
 
     @Override
-    public void createStructures(RegistryAccess registryAccess, ChunkGeneratorStructureState structureState, StructureManager structureManager, ChunkAccess chunk, StructureTemplateManager templateManager, ResourceKey<Level> levelKey) {
+    public CompletableFuture<ChunkAccess> createStructures(HolderGetter.Provider registries, ChunkGeneratorStructureState structureState, StructureManager structureManager, ChunkAccess chunk, StructureTemplateManager templateManager, ResourceKey<Level> levelKey) {
+        CompletableFuture<ChunkAccess> done = CompletableFuture.completedFuture(chunk);
         if (!structureManager.shouldGenerateStructures()) {
-            return;
+            return done;
         }
         C current = engine(levelKey);
         ChunkPos chunkPos = chunk.getPos();
@@ -618,10 +633,11 @@ public final class NativeModdedChunkGenerator<C, P extends StructureStartPlan, O
                     chunk,
                     ChunkStatus.STRUCTURE_STARTS
             )) {
-                return;
+                return done;
             }
+            RegistryAccess registryAccess = structureManager.registryAccess();
             Map<Structure, StructureStart> previousStarts = new HashMap<>(chunk.getAllStarts());
-            super.createStructures(registryAccess, structureState, structureManager, chunk, templateManager, levelKey);
+            awaitInline(super.createStructures(registries, structureState, structureManager, chunk, templateManager, levelKey));
             Map<Structure, P> configuredStarts = NativeStructureStartInjector.inject(
                     new NativeStructureStartInjector.InjectionContext<>(
                             policy.injectionPolicy(current),
@@ -639,6 +655,22 @@ public final class NativeModdedChunkGenerator<C, P extends StructureStartPlan, O
             if (route != null) {
                 NativeTerrainReceipts.persistStructureActivation(chunk, policy.structureActivation(route));
             }
+        }
+        return done;
+    }
+
+    private static void awaitInline(CompletableFuture<ChunkAccess> future) {
+        try {
+            future.join();
+        } catch (CompletionException failure) {
+            Throwable cause = failure.getCause();
+            if (cause instanceof RuntimeException runtime) {
+                throw runtime;
+            }
+            if (cause instanceof Error error) {
+                throw error;
+            }
+            throw failure;
         }
     }
 
@@ -704,7 +736,7 @@ public final class NativeModdedChunkGenerator<C, P extends StructureStartPlan, O
     }
 
     @Override
-    public int getBaseHeight(int x, int z, Heightmap.Types type, LevelHeightAccessor heightAccessor, RandomState randomState) {
+    public int getFirstFreeHeight(int x, int z, Heightmap.Types type, LevelHeightAccessor heightAccessor, RandomState randomState) {
         C current = policy.queryCurrent("base height");
         try (NativeGenerationScope historyScope = openHistoryCoordinateScope(
                      current, x, z, "modded_base_height");
@@ -744,18 +776,20 @@ public final class NativeModdedChunkGenerator<C, P extends StructureStartPlan, O
             if (resolved != null) {
                 return NativeTransitionColumn.column(resolved, heightAccessor, policy::placementKey);
             }
-            BlockState[] states = new BlockState[heightAccessor.getHeight()];
-            BlockState airState = Blocks.AIR.defaultBlockState();
+            int size = heightAccessor.getHeight();
+            NoiseColumn column = new NoiseColumn(minY, size);
             int surface = policy.terrainHeight(current, x, z, true, true);
             int fluid = policy.terrainHeight(current, x, z, false, true);
-            BlockState stone = Blocks.STONE.defaultBlockState();
             BlockState water = Blocks.WATER.defaultBlockState();
-            int solidEnd = Math.max(0, Math.min(states.length, surface + 1));
-            int fluidEnd = Math.max(solidEnd, Math.max(0, Math.min(states.length, fluid + 1)));
-            Arrays.fill(states, 0, solidEnd, stone);
-            Arrays.fill(states, solidEnd, fluidEnd, water);
-            Arrays.fill(states, fluidEnd, states.length, airState);
-            return new NoiseColumn(minY, states);
+            int solidEnd = Math.max(0, Math.min(size, surface + 1));
+            int fluidEnd = Math.max(solidEnd, Math.max(0, Math.min(size, fluid + 1)));
+            for (int index = 0; index < solidEnd; index++) {
+                column.setSolid(minY + index);
+            }
+            for (int index = solidEnd; index < fluidEnd; index++) {
+                column.setFluid(minY + index, water);
+            }
+            return column;
         } catch (Throwable failure) {
             throw policy.queryFailure("base column", failure);
         }

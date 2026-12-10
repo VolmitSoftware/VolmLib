@@ -8,7 +8,7 @@ import com.mojang.brigadier.tree.LiteralCommandNode;
 import com.mojang.brigadier.suggestion.Suggestions;
 import com.mojang.brigadier.suggestion.SuggestionsBuilder;
 import net.minecraft.commands.CommandSourceStack;
-import net.minecraft.commands.SharedSuggestionProvider;
+import net.minecraft.commands.suggestions.SuggestionContext;
 
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Predicate;
@@ -37,14 +37,14 @@ public final class NativeCommandRegistration {
     }
 
     public static CompletableFuture<Suggestions> suggest(Iterable<String> values, SuggestionsBuilder builder) {
-        return SharedSuggestionProvider.suggest(values, builder);
+        return SuggestionContext.suggest(values, builder);
     }
 
     public static CompletableFuture<Suggestions> suggest(Stream<String> values, SuggestionsBuilder builder) {
-        return SharedSuggestionProvider.suggest(values, builder);
+        return SuggestionContext.suggest(values, builder);
     }
 
     public static CompletableFuture<Suggestions> suggest(String[] values, SuggestionsBuilder builder) {
-        return SharedSuggestionProvider.suggest(values, builder);
+        return SuggestionContext.suggest(values, builder);
     }
 }

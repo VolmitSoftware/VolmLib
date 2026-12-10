@@ -12,7 +12,8 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.toasts.SystemToast;
-import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.client.renderer.texture.ExternalTextureProvider;
+import net.minecraft.client.renderer.texture.TextureResources;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.phys.BlockHitResult;
@@ -79,17 +80,19 @@ public final class NativeClientAccess {
     }
     public static KeyMapping keyHandle(ClientKeyBinding binding) { return ((Key) binding).handle(); }
     public static ClientTexture upload(ClientTextureData data) {
-        NativeImage image = new NativeImage(NativeImage.Format.RGBA, data.width(), data.height(), false);
-        for (int y = 0; y < data.height(); y++) {
-            int row = y * data.width();
-            for (int x = 0; x < data.width(); x++) {
-                int argb = data.argb()[row + x];
-                int abgr = (argb & 0xFF00FF00) | ((argb & 0xFF) << 16) | ((argb >>> 16) & 0xFF);
-                image.setPixelABGR(x, y, abgr);
-            }
-        }
         Identifier id = Identifier.fromNamespaceAndPath(data.namespace(), data.path());
-        Minecraft.getInstance().getTextureManager().register(id, new DynamicTexture(data::label, image));
+        try (NativeImage image = new NativeImage(NativeImage.Format.RGBA, data.width(), data.height(), false)) {
+            for (int y = 0; y < data.height(); y++) {
+                int row = y * data.width();
+                for (int x = 0; x < data.width(); x++) {
+                    int argb = data.argb()[row + x];
+                    int abgr = (argb & 0xFF00FF00) | ((argb & 0xFF) << 16) | ((argb >>> 16) & 0xFF);
+                    image.setPixelABGR(x, y, abgr);
+                }
+            }
+            Minecraft.getInstance().getTextureManager().registerProvider(id,
+                    new ExternalTextureProvider(TextureResources.from2dImage(data::label, image)));
+        }
         return new NativeClientTexture(id);
     }
 

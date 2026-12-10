@@ -9,7 +9,6 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.biome.BiomeManager;
 import net.minecraft.world.level.biome.Biomes;
 import net.minecraft.world.level.biome.FixedBiomeSource;
 import net.minecraft.world.level.chunk.ChunkGenerator;
@@ -45,8 +44,7 @@ public final class NativeDimensionRuntime {
         LevelStem stem = new LevelStem(dimensionType, (ChunkGenerator) generator.nativeGenerator());
         WorldData data = server.getWorldData();
         ServerLevel level = new ServerLevel(server, access.levelExecutor(server), access.levelStorage(server),
-                new DerivedLevelData(data, data.overworldData()), key(options.dimension()), stem, false,
-                BiomeManager.obfuscateSeed(options.seed()), List.of(), false);
+                new DerivedLevelData(data, data.overworldData()), key(options.dimension()), stem, List.of(), false);
         return new Created<>(new ModdedPlatformWorld(level), generator);
     }
 

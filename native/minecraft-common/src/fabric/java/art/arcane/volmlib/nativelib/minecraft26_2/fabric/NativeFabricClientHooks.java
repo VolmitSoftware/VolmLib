@@ -19,7 +19,7 @@ public final class NativeFabricClientHooks {
         for (ClientKeyBinding key : binding.keys()) {
             KeyMappingHelper.registerKeyMapping(NativeClientAccess.keyHandle(key));
         }
-        HudElementRegistry.addLast(Identifier.parse(binding.id()), (graphics, delta) -> NativeClientAccess.render(graphics, binding.render()));
+        HudElementRegistry.addLast(Identifier.parse(binding.id()), graphics -> NativeClientAccess.render(graphics, binding.render()));
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             binding.tick().run();
             binding.pollKeys().run();

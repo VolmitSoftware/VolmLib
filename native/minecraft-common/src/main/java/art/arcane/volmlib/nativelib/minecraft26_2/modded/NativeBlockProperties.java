@@ -31,7 +31,7 @@ public final class NativeBlockProperties {
             "end_rod", "soul_sand", "torch", "redstone_torch", "soul_torch", "redstone_wall_torch", "wall_torch",
             "soul_wall_torch", "lantern", "candle", "jack_o_lantern", "redstone_lamp", "magma_block", "light",
             "shroomlight", "sea_lantern", "soul_lantern", "fire", "soul_fire", "sea_pickle", "brewing_stand",
-            "redstone_ore");
+            "redstone_ore", "ice_crystal");
     private static final Set<Block> STORAGE = blockSet(
             "chest", "smoker", "trapped_chest", "shulker_box", "white_shulker_box", "orange_shulker_box",
             "magenta_shulker_box", "light_blue_shulker_box", "yellow_shulker_box", "lime_shulker_box",

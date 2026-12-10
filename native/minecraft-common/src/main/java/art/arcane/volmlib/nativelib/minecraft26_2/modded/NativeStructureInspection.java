@@ -114,7 +114,7 @@ public final class NativeStructureInspection {
 
     public record Evidence(Start start, int references) {
         public boolean valid() {
-            return start != null && start.start.isValid();
+            return start != null && start.start != null;
         }
     }
 
@@ -151,7 +151,7 @@ public final class NativeStructureInspection {
     private static StructureStart resolveStructureStart(ServerLevel level, ChunkAccess targetChunk,
                                                         Structure structure) {
         StructureStart direct = targetChunk.getStartForStructure(structure);
-        if (direct != null && direct.isValid()) {
+        if (direct != null) {
             return direct;
         }
         int checked = 0;
@@ -161,7 +161,7 @@ public final class NativeStructureInspection {
             }
             ChunkAccess referencedChunk = level.getChunk(ChunkPos.getX(packed), ChunkPos.getZ(packed));
             StructureStart referenced = referencedChunk.getStartForStructure(structure);
-            if (referenced != null && referenced.isValid()) {
+            if (referenced != null) {
                 return referenced;
             }
         }
@@ -242,7 +242,7 @@ public final class NativeStructureInspection {
         ChunkAccess chunk = level.getChunk(candidate.x(), candidate.z());
         for (Holder<Structure> structure : structures) {
             StructureStart start = resolveStructureStart(level, chunk, structure.value());
-            if (start == null || !start.isValid()) {
+            if (start == null) {
                 continue;
             }
             BlockPos locate = placement.getLocatePos(start.getChunkPos());
@@ -281,7 +281,7 @@ public final class NativeStructureInspection {
         for (ChunkPos chunkPos : selected) {
             ChunkAccess chunk = level.getChunk(chunkPos.x(), chunkPos.z());
             StructureStart localStart = chunk.getStartForStructure(structure);
-            boolean validStart = localStart != null && localStart.isValid();
+            boolean validStart = localStart != null;
             int references = chunk.getReferencesForStructure(structure).size();
             if ((validStart || references > 0)) {
                 evidenceChunks++;

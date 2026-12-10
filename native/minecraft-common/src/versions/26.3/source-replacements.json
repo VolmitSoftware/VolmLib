@@ -1,0 +1,20 @@
+{
+  "global": [
+    {
+      "pattern": "import net\\.minecraft\\.commands\\.suggestions\\.SuggestionContext;",
+      "replacement": "import net.minecraft.commands.SharedSuggestionProvider;"
+    },
+    {
+      "pattern": "\\bSuggestionContext\\.suggest\\(",
+      "replacement": "SharedSuggestionProvider.suggest("
+    },
+    {
+      "pattern": "import net\\.minecraft\\.commands\\.CommandPermissionLevels;",
+      "replacement": "import net.minecraft.commands.Commands;"
+    },
+    {
+      "pattern": "\\bCommandPermissionLevels\\.LEVEL_GAMEMASTERS\\b",
+      "replacement": "Commands.LEVEL_GAMEMASTERS"
+    }
+  ]
+}

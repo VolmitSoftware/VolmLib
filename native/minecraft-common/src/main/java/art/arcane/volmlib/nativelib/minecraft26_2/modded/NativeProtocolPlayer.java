@@ -4,7 +4,7 @@ import art.arcane.volmlib.nativelib.terrain.NativeWorld;
 import art.arcane.volmlib.nativelib.terrain.NativeWorld;
 import net.minecraft.world.entity.Relative;
 import java.util.Set;
-import net.minecraft.commands.Commands;
+import net.minecraft.commands.CommandPermissionLevels;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -86,7 +86,7 @@ public final class NativeProtocolPlayer {
     }
 
     public boolean isGameMaster() {
-        return Commands.LEVEL_GAMEMASTERS.check(player.permissions());
+        return CommandPermissionLevels.LEVEL_GAMEMASTERS.check(player.permissions());
     }
 
     public boolean isServerOwner() {

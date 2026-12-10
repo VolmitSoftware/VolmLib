@@ -798,6 +798,8 @@ public class ConfigHotloadEngineTest {
             engine.configure(100L, 250L, List.of(file), List.of());
             readerFails.set(true);
             Files.writeString(file.toPath(), "value = 2\n", StandardCharsets.UTF_8);
+            Files.setLastModifiedTime(file.toPath(),
+                    FileTime.fromMillis(Files.getLastModifiedTime(file.toPath()).toMillis() + 5_000L));
             ConfigHotloadEngine.StableContentSnapshot unreadable = awaitTouchedSnapshot(engine, file);
             assertTrue(unreadable.failure().contains("locked by another process"));
             AtomicInteger applyCalls = new AtomicInteger();

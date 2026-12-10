@@ -2,6 +2,7 @@ package art.arcane.volmlib.nativelib.minecraft26_2.modded;
 
 import art.arcane.volmlib.nativelib.terrain.NativeWorld;
 import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.CommandPermissionLevels;
 import net.minecraft.commands.Commands;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
@@ -49,7 +50,7 @@ public final class NativeCommandSource {
     }
 
     public boolean isGameMaster() {
-        return Commands.hasPermission(Commands.LEVEL_GAMEMASTERS).test(source);
+        return Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS).test(source);
     }
 
     public void execute(Runnable action) {

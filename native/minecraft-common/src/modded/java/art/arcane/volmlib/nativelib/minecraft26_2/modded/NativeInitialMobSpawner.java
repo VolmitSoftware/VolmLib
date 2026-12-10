@@ -4,7 +4,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Holder;
 import net.minecraft.server.level.WorldGenRegion;
-import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.util.random.WeightedList;
 import net.minecraft.world.attribute.EnvironmentAttributes;
@@ -72,8 +71,8 @@ final class NativeInitialMobSpawner {
                     BlockPos pos = topNonCollidingPos(level, spawnerData.type(), x, z);
                     if (spawnerData.type().canSummon() && SpawnPlacements.isSpawnPositionOk(spawnerData.type(), level, pos)) {
                         float width = spawnerData.type().getWidth();
-                        double fx = Mth.clamp(x, (double) xo + width, xo + 16.0 - width);
-                        double fz = Mth.clamp(z, (double) zo + width, zo + 16.0 - width);
+                        double fx = Math.clamp(x, (double) xo + width, xo + 16.0 - width);
+                        double fz = Math.clamp(z, (double) zo + width, zo + 16.0 - width);
                         if (!level.noCollision(spawnerData.type().getSpawnAABB(fx, pos.getY(), fz))
                                 || !SpawnPlacements.checkSpawnRules(spawnerData.type(), level,
                                 EntitySpawnReason.CHUNK_GENERATION, BlockPos.containing(fx, pos.getY(), fz),

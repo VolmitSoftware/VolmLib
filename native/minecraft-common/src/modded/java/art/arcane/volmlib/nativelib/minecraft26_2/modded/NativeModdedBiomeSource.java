@@ -21,7 +21,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.biome.Biome;
-import net.minecraft.world.level.biome.BiomeResolver;
+import net.minecraft.world.level.biome.NoiseBiomeResolver;
 import net.minecraft.world.level.biome.BiomeSource;
 import net.minecraft.world.level.biome.Climate;
 import net.minecraft.world.level.levelgen.RandomState;
@@ -124,11 +124,11 @@ public final class NativeModdedBiomeSource<P extends NativeModdedBiomePolicy<Hol
     }
 
     @Override
-    public BiomeResolver createResolver(Climate.Sampler sampler) {
+    public NoiseBiomeResolver createResolver(Climate.Sampler sampler) {
         return new Resolver(sampler);
     }
 
-    public BiomeResolver visibleResolver(Climate.Sampler sampler) {
+    public NoiseBiomeResolver visibleResolver(Climate.Sampler sampler) {
         return (x, y, z) -> policy.getVisibleNoiseBiome(x, y, z, sampler);
     }
 
@@ -241,7 +241,7 @@ public final class NativeModdedBiomeSource<P extends NativeModdedBiomePolicy<Hol
         }
     }
 
-    private final class Resolver implements BiomeResolver {
+    private final class Resolver implements NoiseBiomeResolver {
         private final Climate.Sampler sampler;
 
         private Resolver(Climate.Sampler sampler) {
@@ -256,7 +256,7 @@ public final class NativeModdedBiomeSource<P extends NativeModdedBiomePolicy<Hol
         @Override
         public Set<Holder<Biome>> getBiomesWithin(int x, int y, int z, int radius) {
             return policy.getBiomesWithin(new NativeModdedBiomePolicy.NearbyQuery<>(x, y, z, radius, sampler,
-                    () -> BiomeResolver.super.getBiomesWithin(x, y, z, radius)));
+                    () -> NoiseBiomeResolver.super.getBiomesWithin(x, y, z, radius)));
         }
     }
 
@@ -293,7 +293,7 @@ public final class NativeModdedBiomeSource<P extends NativeModdedBiomePolicy<Hol
         }
 
         @Override
-        public BiomeResolver createResolver(Climate.Sampler sampler) {
+        public NoiseBiomeResolver createResolver(Climate.Sampler sampler) {
             return (x, y, z) -> delegate.policy.requiredStructureBiome(x, y, z, sampler);
         }
 

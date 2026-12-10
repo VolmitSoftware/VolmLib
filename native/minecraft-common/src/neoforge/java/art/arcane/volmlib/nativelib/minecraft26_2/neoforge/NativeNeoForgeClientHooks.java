@@ -17,7 +17,7 @@ public final class NativeNeoForgeClientHooks {
 
     public static void install(IEventBus modBus, ClientHudBinding binding, Runnable onJoin, Runnable onDisconnect) {
         modBus.addListener((RegisterGuiLayersEvent event) ->
-                event.registerAboveAll(Identifier.parse(binding.id()), (graphics, delta) -> NativeClientAccess.render(graphics, binding.render())));
+                event.registerAboveAll(Identifier.parse(binding.id()), graphics -> NativeClientAccess.render(graphics, binding.render())));
         modBus.addListener((RegisterKeyMappingsEvent event) -> {
             for (ClientKeyBinding key : binding.keys()) {
                 event.register(NativeClientAccess.keyHandle(key));

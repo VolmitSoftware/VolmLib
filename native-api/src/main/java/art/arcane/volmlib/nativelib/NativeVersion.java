@@ -9,7 +9,8 @@ public enum NativeVersion {
     V1_21_R7("v1_21_R7", List.of("1.21.11")),
     V26_1_R1("v26_1_R1", List.of("26.1", "26.1.1")),
     V26_2_R1("v26_2_R1", List.of("26.1.2", "26.2")),
-    V26_3_R1("v26_3_R1", List.of("26.3"));
+    V26_3_R1("v26_3_R1", List.of("26.3")),
+    V26_4_R1("v26_4_R1", List.of("26.4"));
 
     private static final Pattern RELEASE = Pattern.compile(
             "([0-9]+\\.[0-9]+(?:\\.[0-9]+)?)(?:\\.build\\.[0-9]+)?(?:-[0-9A-Za-z.+-]+)?");

@@ -31,6 +31,7 @@ import art.arcane.volmlib.nativelib.minecraft26_2.terrain.NativeStructureLocateR
 import art.arcane.volmlib.nativelib.minecraft26_2.terrain.NativeStructureOwnershipRecovery;
 import art.arcane.volmlib.nativelib.minecraft26_2.terrain.NativeStructurePostProcessor;
 import art.arcane.volmlib.nativelib.minecraft26_2.terrain.NativeStructureReferenceEnvelope;
+import art.arcane.volmlib.nativelib.minecraft26_2.terrain.NativeStructureStarts;
 import art.arcane.volmlib.nativelib.minecraft26_2.terrain.NativeStructureSurfaceFitter;
 import art.arcane.volmlib.nativelib.minecraft26_2.terrain.NativeStructureTerrainIntegrator;
 import art.arcane.volmlib.nativelib.minecraft26_2.terrain.NativeStructureVanillaLocator;
@@ -257,10 +258,10 @@ public final class NativeModdedStructureStage<C, P extends StructureStartPlan, O
                                    StructureTemplateManager templateManager) {
         Registry<Structure> registry = registryAccess.lookupOrThrow(Registries.STRUCTURE);
         ChunkPos chunkPos = chunk.getPos();
-        for (Map.Entry<Structure, StructureStart> entry : chunk.getAllStarts().entrySet()) {
+        for (Map.Entry<Structure, StructureStart> entry : new ArrayList<>(chunk.getAllStarts().entrySet())) {
             Structure structure = entry.getKey();
             StructureStart start = entry.getValue();
-            if (!start.isValid() || previousStarts.get(structure) == start) {
+            if (previousStarts.get(structure) == start) {
                 continue;
             }
             Identifier id = registry.getKey(structure);
@@ -274,7 +275,7 @@ public final class NativeModdedStructureStage<C, P extends StructureStartPlan, O
                     || !StructureWaterRules.admitsStart(configuredStarts.get(structure),
                             NativeStructureVegetationClearer.isUndergroundStep(structure.step()), policy.water(current),
                             NativeStructureTerrainIntegrator.pieceFootprints(start))) {
-                chunk.setStartForStructure(structure, StructureStart.INVALID_START);
+                NativeStructureStarts.remove(chunk, structure);
                 if (configuredStarts.containsKey(structure)) {
                     policy.structurePolicy(current).discard(structureId, chunkPos.x(), chunkPos.z());
                 }
@@ -295,7 +296,7 @@ public final class NativeModdedStructureStage<C, P extends StructureStartPlan, O
                         "policy resolution", structureId, chunkPos.x(), chunkPos.z(), error);
             }
             if (!decision.generate()) {
-                chunk.setStartForStructure(structure, StructureStart.INVALID_START);
+                NativeStructureStarts.remove(chunk, structure);
                 continue;
             }
             int offsetY;
@@ -315,10 +316,11 @@ public final class NativeModdedStructureStage<C, P extends StructureStartPlan, O
                         start, structure, start.getReferences(),
                         NativeStructureTerrainIntegrator.resolveNativeTerrain(start, decision.terrain()),
                         structureId);
-                chunk.setStartForStructure(structure, wrapped);
-                if (!wrapped.isValid()) {
+                if (wrapped == null) {
+                    NativeStructureStarts.remove(chunk, structure);
                     continue;
                 }
+                chunk.setStartForStructure(structure, wrapped);
             } catch (Throwable error) {
                 throw NativeStructureGenerationException.failure(
                         "vertical adjustment", structureId, chunkPos.x(), chunkPos.z(), error);

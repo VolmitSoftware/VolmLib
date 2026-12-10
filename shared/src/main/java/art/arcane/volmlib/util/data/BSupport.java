@@ -321,6 +321,10 @@ public abstract class BSupport<P> {
                 BREWING_STAND,
                 REDSTONE_ORE,
         }).forEach((i) -> b.add(i.ordinal()));
+        Material iceCrystal = Material.matchMaterial("ICE_CRYSTAL");
+        if (iceCrystal != null) {
+            b.add(iceCrystal.ordinal());
+        }
 
         return IntSets.unmodifiable(b);
     }

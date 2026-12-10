@@ -11,7 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 class NativeDevelopmentTargetsTest {
     @Test
     void supportedProvidersHavePublishedBundleMetadata() {
-        for (String adapter : List.of("v1_21_R7", "v26_2_R1", "v26_3_R1")) {
+        for (String adapter : List.of("v1_21_R7", "v26_2_R1", "v26_3_R1", "v26_4_R1")) {
             NativeDevelopmentTargets.Target target = NativeDevelopmentTargets.require(adapter);
             assertFalse(target.paperBundle().isBlank());
             assertEquals(25, target.javaVersion());

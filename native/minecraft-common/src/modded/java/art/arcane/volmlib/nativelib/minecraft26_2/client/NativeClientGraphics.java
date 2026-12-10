@@ -4,7 +4,7 @@ import art.arcane.volmlib.nativelib.client.ClientGraphics;
 import art.arcane.volmlib.nativelib.client.ClientTexture;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 
 public final class NativeClientGraphics implements ClientGraphics {
     private GuiGraphicsExtractor graphics;
@@ -27,7 +27,7 @@ public final class NativeClientGraphics implements ClientGraphics {
     }
     public void blit(ClientTexture texture, int x, int y, int width, int height) {
         NativeClientTexture nativeTexture = (NativeClientTexture) texture;
-        graphics.blit(RenderPipelines.GUI_TEXTURED, nativeTexture.id(), x, y, 0.0F, 0.0F,
+        graphics.blit(GuiPipeline.TEXTURED, nativeTexture.id(), x, y, 0.0F, 0.0F,
                 width, height, width, height);
     }
 }

@@ -27,7 +27,7 @@ import art.arcane.volmlib.nativelib.minecraft26_2.modded.NativeModMetadata;
 import art.arcane.volmlib.nativelib.minecraft26_2.modded.NativeModdedLoader;
 import art.arcane.volmlib.nativelib.modded.NativeLoaderOptions;
 
-import net.minecraft.commands.Commands;
+import net.minecraft.commands.CommandPermissionLevels;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -70,7 +70,7 @@ public final class NativeNeoForgeLoader implements NativeModdedLoader {
             options.blockBreakPermission(),
             PermissionTypes.BOOLEAN,
             (player, playerId, contexts) ->
-                    player != null && Commands.LEVEL_GAMEMASTERS.check(player.permissions())
+                    player != null && CommandPermissionLevels.LEVEL_GAMEMASTERS.check(player.permissions())
     );
     }
 

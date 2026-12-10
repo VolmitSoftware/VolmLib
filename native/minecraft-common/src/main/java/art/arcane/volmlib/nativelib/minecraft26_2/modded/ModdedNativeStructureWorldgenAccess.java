@@ -8,14 +8,12 @@ import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Holder;
-import net.minecraft.core.QuartPos;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
-import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.DifficultyInstance;
 import net.minecraft.world.attribute.EnvironmentAttributeReader;
@@ -28,7 +26,6 @@ import net.minecraft.world.level.LevelHeightAccessor;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.WorldGenLevel;
 import net.minecraft.world.level.biome.Biome;
-import net.minecraft.world.level.biome.BiomeManager;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -70,7 +67,6 @@ public final class ModdedNativeStructureWorldgenAccess implements WorldGenLevel,
     private final boolean virtualizeHeights;
     private final Predicate<BlockPos> protectedPosition;
     private final Holder<Biome> fallbackBiome;
-    private final BiomeManager biomeManager;
     private final AABB generationBounds;
     private final LevelTickAccess<Block> blockTicks;
     private final LevelTickAccess<Fluid> fluidTicks;
@@ -92,7 +88,6 @@ public final class ModdedNativeStructureWorldgenAccess implements WorldGenLevel,
                 boundary.protectedPosition(), "World access requires a protected-position predicate");
         BlockPos biomeSample = generationCenter.getMiddleBlockPosition(delegate.getSeaLevel());
         this.fallbackBiome = delegate.getBiome(biomeSample);
-        this.biomeManager = delegate.getBiomeManager().withDifferentSource(this);
         this.generationBounds = new AABB(
                 generationCenter.getMinBlockX() - 16,
                 delegate.getMinY(),
@@ -153,7 +148,7 @@ public final class ModdedNativeStructureWorldgenAccess implements WorldGenLevel,
             return delegate.getCurrentDifficultyAt(position);
         }
         return delegate.getCurrentDifficultyAt(generationCenter.getMiddleBlockPosition(
-                Mth.clamp(position.getY(), getMinY(), getMaxY() - 1)));
+                Math.clamp(position.getY(), getMinY(), getMaxY() - 1)));
     }
 
     @Override
@@ -273,19 +268,14 @@ public final class ModdedNativeStructureWorldgenAccess implements WorldGenLevel,
     }
 
     @Override
-    public BiomeManager getBiomeManager() {
-        return biomeManager;
+    public Holder<Biome> getBiome(int x, int y, int z) {
+        return getUncachedBiome(x, y, z);
     }
 
     @Override
-    public Holder<Biome> getNoiseBiome(int quartX, int quartY, int quartZ) {
-        return getUncachedNoiseBiome(quartX, quartY, quartZ);
-    }
-
-    @Override
-    public Holder<Biome> getUncachedNoiseBiome(int quartX, int quartY, int quartZ) {
-        if (isInsideGenerationRegion(QuartPos.toSection(quartX), QuartPos.toSection(quartZ))) {
-            return delegate.getUncachedNoiseBiome(quartX, quartY, quartZ);
+    public Holder<Biome> getUncachedBiome(int x, int y, int z) {
+        if (isInsideGenerationRegion(x >> 4, z >> 4)) {
+            return delegate.getUncachedBiome(x, y, z);
         }
         return fallbackBiome;
     }
@@ -543,8 +533,8 @@ public final class ModdedNativeStructureWorldgenAccess implements WorldGenLevel,
         if (cached != Long.MIN_VALUE) {
             return cached;
         }
-        int floor = Mth.clamp(floorFirstFreeY.applyAsInt(x, z), getMinY(), getMaxY());
-        int surface = Mth.clamp(surfaceFirstFreeY.applyAsInt(x, z), floor, getMaxY());
+        int floor = Math.clamp(floorFirstFreeY.applyAsInt(x, z), getMinY(), getMaxY());
+        int surface = Math.clamp(surfaceFirstFreeY.applyAsInt(x, z), floor, getMaxY());
         long heights = ((long) surface << 32) | (floor & 0xffffffffL);
         terrainHeights.put(key, heights);
         return heights;
