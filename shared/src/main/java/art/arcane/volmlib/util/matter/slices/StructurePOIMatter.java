@@ -10,7 +10,11 @@ import java.io.IOException;
 public class StructurePOIMatter extends RawMatter<MatterStructurePOI> {
 
     public StructurePOIMatter() {
-        super(1, 1, 1, MatterStructurePOI.class);
+        this(1, 1, 1);
+    }
+
+    public StructurePOIMatter(int width, int height, int depth) {
+        super(width, height, depth, MatterStructurePOI.class);
     }
 
     @Override
