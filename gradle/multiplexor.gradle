@@ -51,8 +51,6 @@ gradle.projectsEvaluated {
         schema: 1,
         id: 'volmlib',
         name: 'VolmLib',
-        sandbox: 'per-target',
-        parallelTargets: true,
         sourceDependencies: [],
         targets: targets
     ]

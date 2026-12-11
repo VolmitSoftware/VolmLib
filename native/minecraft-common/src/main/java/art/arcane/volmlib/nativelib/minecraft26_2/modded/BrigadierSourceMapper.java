@@ -8,6 +8,7 @@ import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.context.ParsedArgument;
 import com.mojang.brigadier.context.ParsedCommandNode;
 import com.mojang.brigadier.suggestion.SuggestionProvider;
+import com.mojang.brigadier.suggestion.SuggestionsBuilder;
 import com.mojang.brigadier.tree.ArgumentCommandNode;
 import com.mojang.brigadier.tree.CommandNode;
 import com.mojang.brigadier.tree.LiteralCommandNode;
@@ -25,18 +26,19 @@ public final class BrigadierSourceMapper<S, T> {
     private final CommandDispatcher<T> dispatcher;
     private final SourceMapping<S, T> sources;
     private final Map<CommandNode<S>, CommandNode<T>> mappedNodes = new IdentityHashMap<>();
-    private final Map<CommandNode<T>, CommandNode<S>> originalNodes = new IdentityHashMap<>();
+    private final RootCommandNode<S> publicRoot = new RootCommandNode<>();
+    private final Map<String, CommandNode<S>> redirectTargets = new HashMap<>();
     private final Map<Command<T>, Command<S>> originalCommands = new IdentityHashMap<>();
     private final Map<RedirectModifier<T>, RedirectModifier<S>> originalRedirects = new IdentityHashMap<>();
 
     public BrigadierSourceMapper(CommandDispatcher<T> dispatcher, SourceMapping<S, T> sources) {
         this.dispatcher = dispatcher;
         this.sources = sources;
-        originalNodes.put(dispatcher.getRoot(), new RootCommandNode<>());
     }
 
     public LiteralCommandNode<S> register(LiteralArgumentBuilder<S> builder) {
         LiteralCommandNode<S> original = builder.build();
+        publicRoot.addChild(original);
         dispatcher.getRoot().addChild(mapNode(original));
         return original;
     }
@@ -51,8 +53,8 @@ public final class BrigadierSourceMapper<S, T> {
         if (command != null) {
             originalCommands.put(command, original.getCommand());
         }
-        Predicate<T> requirement = source -> original.canUse(sources.toPublic().apply(source));
-        CommandNode<T> redirect = original.getRedirect() == null ? null : mapNode(original.getRedirect());
+        Predicate<T> requirement = sources.requirements().map(original.getRequirement(), sources.toPublic());
+        CommandNode<T> redirect = original.getRedirect() == null ? null : mapRedirectTarget(original.getRedirect());
         RedirectModifier<T> modifier = mapRedirect(original.getRedirectModifier());
         CommandNode<T> mapped;
         if (original instanceof LiteralCommandNode<S> literal) {
@@ -66,11 +68,18 @@ public final class BrigadierSourceMapper<S, T> {
             throw new IllegalArgumentException("Unsupported command node " + original.getClass().getName());
         }
         mappedNodes.put(original, mapped);
-        originalNodes.put(mapped, original);
         for (CommandNode<S> child : original.getChildren()) {
             mapped.addChild(mapNode(child));
         }
         return mapped;
+    }
+
+    private CommandNode<T> mapRedirectTarget(CommandNode<S> target) {
+        CommandNode<S> existing = redirectTargets.putIfAbsent(target.getName(), target);
+        if (existing != null && existing != target) {
+            throw new IllegalArgumentException("Two redirect targets share the name " + target.getName());
+        }
+        return mapNode(target);
     }
 
     private <A> ArgumentCommandNode<T, A> mapArgument(ArgumentCommandNode<S, A> argument,
@@ -78,7 +87,7 @@ public final class BrigadierSourceMapper<S, T> {
         SuggestionProvider<S> suggestions = argument.getCustomSuggestions();
         return new ArgumentCommandNode<>(argument.getName(), argument.getType(), command, requirement,
                 redirect, modifier, argument.isFork(), suggestions == null ? null
-                : (context, builder) -> suggestions.getSuggestions(mapContext(context), builder));
+                : sources.suggestions().map(suggestions, this::mapContext));
     }
 
     private RedirectModifier<T> mapRedirect(RedirectModifier<S> original) {
@@ -96,11 +105,17 @@ public final class BrigadierSourceMapper<S, T> {
         return mapped;
     }
 
+    /*
+     * Nodes are resolved by name from the context's root rather than by identity: servers that rebuild the registered
+     * tree into their own parse tree hand commands contexts whose nodes are copies of the ones registered here.
+     */
     private CommandContext<S> mapContext(CommandContext<T> context) {
+        CommandNode<S> root = originalRoot(context.getRootNode());
+        CommandNode<S> current = root;
         Map<String, ParsedArgument<S, ?>> arguments = new HashMap<>();
         List<ParsedCommandNode<S>> nodes = new ArrayList<>(context.getNodes().size());
         for (ParsedCommandNode<T> parsed : context.getNodes()) {
-            CommandNode<S> original = originalNodes.get(parsed.getNode());
+            CommandNode<S> original = current.getChild(parsed.getNode().getName());
             if (original == null) {
                 throw new IllegalStateException("Command node is outside the registered source mapping");
             }
@@ -109,13 +124,47 @@ public final class BrigadierSourceMapper<S, T> {
                 arguments.put(original.getName(), new ParsedArgument<>(parsed.getRange().getStart(),
                         parsed.getRange().getEnd(), context.getArgument(original.getName(), Object.class)));
             }
+            current = original;
         }
         return new CommandContext<>(sources.toPublic().apply(context.getSource()), context.getInput(), arguments,
-                originalCommands.get(context.getCommand()), originalNodes.get(context.getRootNode()), nodes,
+                originalCommands.get(context.getCommand()), root, nodes,
                 context.getRange(), context.getChild() == null ? null : mapContext(context.getChild()),
                 originalRedirects.get(context.getRedirectModifier()), context.isForked());
     }
 
-    public record SourceMapping<S, T>(Function<T, S> toPublic, Function<S, T> toNative) {
+    private CommandNode<S> originalRoot(CommandNode<T> root) {
+        if (root instanceof RootCommandNode<T>) {
+            return publicRoot;
+        }
+        CommandNode<S> target = redirectTargets.get(root.getName());
+        if (target == null) {
+            throw new IllegalStateException("Command node is outside the registered source mapping");
+        }
+        return target;
+    }
+
+    public record SourceMapping<S, T>(Function<T, S> toPublic, Function<S, T> toNative,
+            RequirementMapping<S, T> requirements, SuggestionMapping<S, T> suggestions) {
+    }
+
+    /** Turns a node requirement on the public source into one the target dispatcher accepts. */
+    @FunctionalInterface
+    public interface RequirementMapping<S, T> {
+        Predicate<T> map(Predicate<S> requirement, Function<T, S> toPublic);
+
+        static <S, T> RequirementMapping<S, T> direct() {
+            return (Predicate<S> requirement, Function<T, S> toPublic) -> (T source) -> requirement.test(toPublic.apply(source));
+        }
+    }
+
+    /** Turns a suggestion provider on the public source into one the target dispatcher accepts. */
+    @FunctionalInterface
+    public interface SuggestionMapping<S, T> {
+        SuggestionProvider<T> map(SuggestionProvider<S> suggestions, Function<CommandContext<T>, CommandContext<S>> contexts);
+
+        static <S, T> SuggestionMapping<S, T> direct() {
+            return (SuggestionProvider<S> suggestions, Function<CommandContext<T>, CommandContext<S>> contexts) ->
+                    (CommandContext<T> context, SuggestionsBuilder builder) -> suggestions.getSuggestions(contexts.apply(context), builder);
+        }
     }
 }
