@@ -16,27 +16,34 @@ import java.security.DigestOutputStream;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.SortedMap;
+import java.util.TreeMap;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 import java.util.zip.CRC32;
 
 /**
- * The compact runtime payload: one name table, then the head of every entry, then the rest of every entry, with no zip
- * headers, and without the entries the outer jar already holds. A class's head is its constant pool, and other entries
- * have none: pools kept together and code kept together compress smaller than whole classes in a row. The runtime rebuilds an ordinary stored jar from it and those outer entries on first
- * start, so the loaded jar holds exactly what the packer started from.
+ * The compact runtime payload: one name table, one string table, then the head of every entry, then the rest of every
+ * entry, with no zip headers, and without the entries the outer jar already holds. A class's head is its constant pool,
+ * and other entries have none: pools kept together and code kept together compress smaller than whole classes in a row.
+ * Every distinct Utf8 constant is stored once, sorted and front-coded, and a pool names it by its three-byte position in
+ * that table; the same string in thousands of classes then costs three identical bytes instead of an XZ match each time.
+ * The runtime rebuilds an ordinary stored jar from it and those outer entries on first start, so the loaded jar holds
+ * exactly what the packer started from.
  */
 public final class RuntimeContainer {
     public static final String ENTRY = "META-INF/volmit/runtime.xz";
     private static final String METADATA = "META-INF/volmit/runtime.properties";
-    private static final int MAGIC = 0x56504B32;
+    private static final int MAGIC = 0x56504B33;
     private static final int MAXIMUM_ENTRIES = 0xFFFF;
+    private static final int MAXIMUM_STRINGS = 0xFFFFFF;
+    private static final int MAXIMUM_SHARED_PREFIX = 0xFF;
     private static final long MAXIMUM_BYTES = 256L * 1024 * 1024;
 
     private RuntimeContainer() {
@@ -44,28 +51,73 @@ public final class RuntimeContainer {
 
     /** Encodes {@code entries} in name order; the packer XZ-compresses the result. */
     public static byte[] encode(SortedMap<String, byte[]> entries) throws IOException {
+        return encode(new ArrayList<>(entries.entrySet()));
+    }
+
+    /** Encodes {@code entries} in the given order, which the runtime keeps; names must be unique. */
+    public static byte[] encode(List<Map.Entry<String, byte[]>> entries) throws IOException {
         if (entries.size() > MAXIMUM_ENTRIES) {
             throw new IOException("Embedded runtime has more than " + MAXIMUM_ENTRIES + " entries");
+        }
+        int[] heads = new int[entries.size()];
+        TreeMap<String, Integer> strings = new TreeMap<>();
+        for (int index = 0; index < heads.length; index++) {
+            Map.Entry<String, byte[]> entry = entries.get(index);
+            heads[index] = head(entry.getKey(), entry.getValue());
+            collectStrings(entry.getValue(), heads[index], strings);
+        }
+        if (strings.size() > MAXIMUM_STRINGS) {
+            throw new IOException("Embedded runtime has more than " + MAXIMUM_STRINGS + " distinct class strings");
         }
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         try (DataOutputStream output = new DataOutputStream(bytes)) {
             output.writeInt(MAGIC);
             output.writeInt(entries.size());
-            for (Map.Entry<String, byte[]> entry : entries.entrySet()) {
+            Set<String> names = new HashSet<>();
+            for (int index = 0; index < heads.length; index++) {
+                Map.Entry<String, byte[]> entry = entries.get(index);
                 requireName(entry.getKey());
+                if (!names.add(entry.getKey())) {
+                    throw new IOException("Embedded runtime repeats an entry: " + entry.getKey());
+                }
                 output.writeUTF(entry.getKey());
                 output.writeInt(entry.getValue().length);
-                output.writeInt(head(entry.getKey(), entry.getValue()));
+                output.writeInt(heads[index]);
             }
-            for (Map.Entry<String, byte[]> entry : entries.entrySet()) {
-                output.write(entry.getValue(), 0, head(entry.getKey(), entry.getValue()));
+            output.writeInt(strings.size());
+            String previous = "";
+            for (Map.Entry<String, Integer> string : strings.entrySet()) {
+                String value = string.getKey();
+                int limit = Math.min(MAXIMUM_SHARED_PREFIX, Math.min(previous.length(), value.length()));
+                int shared = 0;
+                while (shared < limit && previous.charAt(shared) == value.charAt(shared)) {
+                    shared++;
+                }
+                output.writeByte(shared);
+                output.writeShort(value.length() - shared);
+                output.write(value.substring(shared).getBytes(StandardCharsets.ISO_8859_1));
+                previous = value;
             }
-            for (Map.Entry<String, byte[]> entry : entries.entrySet()) {
-                int head = head(entry.getKey(), entry.getValue());
-                output.write(entry.getValue(), head, entry.getValue().length - head);
+            int position = 0;
+            for (Map.Entry<String, Integer> string : strings.entrySet()) {
+                string.setValue(position++);
+            }
+            for (int index = 0; index < heads.length; index++) {
+                writeHead(entries.get(index).getValue(), heads[index], strings, output);
+            }
+            for (int index = 0; index < heads.length; index++) {
+                byte[] content = entries.get(index).getValue();
+                output.write(content, heads[index], content.length - heads[index]);
             }
         }
         return bytes.toByteArray();
+    }
+
+    /** Every entry of a decompressed container, in container order, without checking its digest. */
+    public static List<Map.Entry<String, byte[]>> decode(InputStream container) throws IOException {
+        List<Map.Entry<String, byte[]>> entries = new ArrayList<>();
+        readEntries(new DataInputStream(container), new HashSet<>(), (name, content) -> entries.add(Map.entry(name, content)));
+        return entries;
     }
 
     /** Whether {@code jar} was fully written by {@link #restore}: its digest file matches its bytes. */
@@ -115,7 +167,28 @@ public final class RuntimeContainer {
      */
     public static void read(InputStream container, JarFile outer, String expectedHash, EntrySink sink) throws IOException {
         MessageDigest digest = digest();
-        DataInputStream input = new DataInputStream(new DigestInputStream(container, digest));
+        Set<String> seen = new HashSet<>();
+        readEntries(new DataInputStream(new DigestInputStream(container, digest)), seen, sink);
+        if (!HexFormat.of().formatHex(digest.digest()).equals(expectedHash)) {
+            throw new IOException("Embedded runtime checksum does not match");
+        }
+        List<String> outerNames = new ArrayList<>();
+        for (JarEntry entry : outer.stream().toList()) {
+            String name = entry.getName();
+            if (!entry.isDirectory() && !seen.contains(name) && !name.equals(ENTRY)
+                    && !name.equals(METADATA)) {
+                outerNames.add(name);
+            }
+        }
+        outerNames.sort(null);
+        for (String name : outerNames) {
+            try (InputStream entry = outer.getInputStream(outer.getJarEntry(name))) {
+                sink.accept(name, entry.readNBytes((int) MAXIMUM_BYTES));
+            }
+        }
+    }
+
+    private static void readEntries(DataInputStream input, Set<String> seen, EntrySink sink) throws IOException {
         if (input.readInt() != MAGIC) {
             throw new IOException("Embedded runtime container has an unknown format");
         }
@@ -126,7 +199,6 @@ public final class RuntimeContainer {
         List<String> names = new ArrayList<>(count);
         int[] sizes = new int[count];
         int[] heads = new int[count];
-        Set<String> seen = new HashSet<>();
         long total = 0;
         for (int index = 0; index < count; index++) {
             String name = input.readUTF();
@@ -145,12 +217,27 @@ public final class RuntimeContainer {
                 throw new IOException("Embedded runtime container has an invalid entry head");
             }
         }
+        int stringCount = input.readInt();
+        if (stringCount < 0 || stringCount > MAXIMUM_STRINGS) {
+            throw new IOException("Embedded runtime container has an invalid string count");
+        }
+        byte[][] strings = new byte[stringCount][];
+        byte[] previous = new byte[0];
+        for (int index = 0; index < stringCount; index++) {
+            int shared = input.readUnsignedByte();
+            int rest = input.readUnsignedShort();
+            if (shared > previous.length || shared + rest > 0xFFFF) {
+                throw new IOException("Embedded runtime container has an invalid string");
+            }
+            byte[] value = Arrays.copyOf(previous, shared + rest);
+            input.readFully(value, shared, rest);
+            strings[index] = value;
+            previous = value;
+        }
         byte[][] contents = new byte[count][];
         for (int index = 0; index < count; index++) {
             contents[index] = new byte[sizes[index]];
-            if (input.readNBytes(contents[index], 0, heads[index]) != heads[index]) {
-                throw new IOException("Embedded runtime container is truncated");
-            }
+            readHead(input, contents[index], heads[index], strings);
         }
         for (int index = 0; index < count; index++) {
             int rest = sizes[index] - heads[index];
@@ -163,23 +250,111 @@ public final class RuntimeContainer {
         if (input.read() != -1) {
             throw new IOException("Embedded runtime container has trailing data");
         }
-        if (!HexFormat.of().formatHex(digest.digest()).equals(expectedHash)) {
-            throw new IOException("Embedded runtime checksum does not match");
+    }
+
+    /** Adds each Utf8 constant of a class's pool, as Latin-1 text so every byte maps to one char, to {@code strings}. */
+    private static void collectStrings(byte[] content, int head, Map<String, Integer> strings) {
+        if (head == 0) {
+            return;
         }
-        List<String> outerNames = new ArrayList<>();
-        for (JarEntry entry : outer.stream().toList()) {
-            String name = entry.getName();
-            if (!entry.isDirectory() && !seen.contains(name) && !name.equals(ENTRY)
-                    && !name.equals(METADATA)) {
-                outerNames.add(name);
+        int count = ((content[8] & 0xFF) << 8) | (content[9] & 0xFF);
+        int position = 10;
+        for (int index = 1; index < count; index++) {
+            int tag = content[position] & 0xFF;
+            if (tag == 1) {
+                int length = ((content[position + 1] & 0xFF) << 8) | (content[position + 2] & 0xFF);
+                strings.putIfAbsent(new String(content, position + 3, length, StandardCharsets.ISO_8859_1), 0);
             }
-        }
-        outerNames.sort(null);
-        for (String name : outerNames) {
-            try (InputStream entry = outer.getInputStream(outer.getJarEntry(name))) {
-                sink.accept(name, entry.readNBytes((int) MAXIMUM_BYTES));
+            if (tag == 5 || tag == 6) {
+                index++;
             }
+            position += constantSize(content, position);
         }
+    }
+
+    private static void writeHead(byte[] content, int head, Map<String, Integer> strings, DataOutputStream output)
+            throws IOException {
+        if (head == 0) {
+            return;
+        }
+        output.write(content, 0, 10);
+        int count = ((content[8] & 0xFF) << 8) | (content[9] & 0xFF);
+        int position = 10;
+        for (int index = 1; index < count; index++) {
+            int tag = content[position] & 0xFF;
+            int size = constantSize(content, position);
+            if (tag == 1) {
+                int id = strings.get(new String(content, position + 3, size - 3, StandardCharsets.ISO_8859_1));
+                output.writeByte(1);
+                output.writeByte(id >>> 16);
+                output.writeShort(id);
+            } else {
+                output.write(content, position, size);
+            }
+            if (tag == 5 || tag == 6) {
+                index++;
+            }
+            position += size;
+        }
+    }
+
+    /** Rebuilds the first {@code head} bytes of {@code content}, its header and constant pool, from {@link #writeHead}. */
+    private static void readHead(DataInputStream input, byte[] content, int head, byte[][] strings) throws IOException {
+        if (head == 0) {
+            return;
+        }
+        if (head < 10) {
+            throw new IOException("Embedded runtime container has an invalid entry head");
+        }
+        input.readFully(content, 0, 10);
+        int count = ((content[8] & 0xFF) << 8) | (content[9] & 0xFF);
+        int position = 10;
+        for (int index = 1; index < count; index++) {
+            int tag = input.readUnsignedByte();
+            if (tag == 1) {
+                int id = (input.readUnsignedByte() << 16) | input.readUnsignedShort();
+                if (id >= strings.length || position + 3 + strings[id].length > head) {
+                    throw new IOException("Embedded runtime container has an invalid class string");
+                }
+                byte[] value = strings[id];
+                content[position] = 1;
+                content[position + 1] = (byte) (value.length >>> 8);
+                content[position + 2] = (byte) value.length;
+                System.arraycopy(value, 0, content, position + 3, value.length);
+                position += 3 + value.length;
+                continue;
+            }
+            int size = switch (tag) {
+                case 3, 4, 9, 10, 11, 12, 17, 18 -> 5;
+                case 5, 6 -> 9;
+                case 7, 8, 16, 19, 20 -> 3;
+                case 15 -> 4;
+                default -> throw new IOException("Embedded runtime container has an invalid constant");
+            };
+            if (position + size > head) {
+                throw new IOException("Embedded runtime container has an invalid entry head");
+            }
+            content[position] = (byte) tag;
+            input.readFully(content, position + 1, size - 1);
+            if (tag == 5 || tag == 6) {
+                index++;
+            }
+            position += size;
+        }
+        if (position != head) {
+            throw new IOException("Embedded runtime container has an invalid entry head");
+        }
+    }
+
+    private static int constantSize(byte[] content, int position) {
+        return switch (content[position] & 0xFF) {
+            case 1 -> 3 + (((content[position + 1] & 0xFF) << 8) | (content[position + 2] & 0xFF));
+            case 3, 4, 9, 10, 11, 12, 17, 18 -> 5;
+            case 5, 6 -> 9;
+            case 7, 8, 16, 19, 20 -> 3;
+            case 15 -> 4;
+            default -> throw new IllegalArgumentException("Not a constant pool tag");
+        };
     }
 
     /** The length of a class's header and constant pool, or 0 when {@code content} is not a class this can parse. */
