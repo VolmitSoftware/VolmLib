@@ -366,7 +366,7 @@ public final class VirtualPlayersImpl implements VirtualPlayers {
     try {
       Object ownerHandle = craftPlayerGetHandle.invoke(owner);
       Object ownerProfile = playerGetGameProfile.invoke(ownerHandle);
-      UUID profileId = UUID.randomUUID();
+      UUID profileId = profileIdFor(owner.getUniqueId());
       Object profile = createProfile(profileId, owner.getName(), ownerProfile);
 
       Object minecraftServer = craftServerGetServer.invoke(Bukkit.getServer());
@@ -393,6 +393,14 @@ public final class VirtualPlayersImpl implements VirtualPlayers {
       report("create virtual player", root);
       return null;
     }
+  }
+
+  // Vanilla chooses the default skin by UUID.hashCode() when there is no signed texture.
+  // Keep a distinct id, adjusting only the last word of the hash so the fallback skin also matches.
+  static UUID profileIdFor(UUID owner) {
+    UUID id = UUID.randomUUID();
+    long mask = Integer.toUnsignedLong(id.hashCode() ^ owner.hashCode());
+    return new UUID(id.getMostSignificantBits(), id.getLeastSignificantBits() ^ mask);
   }
 
   private Object createProfile(UUID id, String ownerName, Object ownerProfile) throws ReflectiveOperationException {
