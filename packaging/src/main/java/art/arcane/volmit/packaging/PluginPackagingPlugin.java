@@ -39,8 +39,12 @@ public class PluginPackagingPlugin implements Plugin<Project> {
     public void apply(Project project) {
         PluginPackagingExtension extension = project.getExtensions().create(
                 "pluginPackaging", PluginPackagingExtension.class, project);
-        project.allprojects(child -> child.getTasks().withType(Test.class).configureEach(task ->
-                task.getTimeout().convention(Duration.ofMinutes(5))));
+        // Multiplexor bounds the whole Gradle process. Its background jobs can spend more
+        // than five minutes on a single suite when the host grants them one worker.
+        if (!Boolean.parseBoolean(String.valueOf(project.findProperty("multiplexorSandbox")))) {
+            project.allprojects(child -> child.getTasks().withType(Test.class).configureEach(task ->
+                    task.getTimeout().convention(Duration.ofMinutes(5))));
+        }
         project.allprojects(child -> child.getTasks().withType(JavaCompile.class).configureEach(task -> {
             if (!task.getName().toLowerCase(Locale.ROOT).contains("test")) {
                 task.getOptions().getDebugOptions().setDebugLevel("source,lines");
