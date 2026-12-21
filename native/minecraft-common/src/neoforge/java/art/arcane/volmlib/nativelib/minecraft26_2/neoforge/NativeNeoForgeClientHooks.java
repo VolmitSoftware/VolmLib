@@ -7,7 +7,7 @@ import net.minecraft.resources.Identifier;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
-import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
+import net.neoforged.neoforge.client.event.RegisterHudLayersEvent;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
 import net.neoforged.neoforge.common.NeoForge;
 
@@ -16,7 +16,7 @@ public final class NativeNeoForgeClientHooks {
     }
 
     public static void install(IEventBus modBus, ClientHudBinding binding, Runnable onJoin, Runnable onDisconnect) {
-        modBus.addListener((RegisterGuiLayersEvent event) ->
+        modBus.addListener((RegisterHudLayersEvent event) ->
                 event.registerAboveAll(Identifier.parse(binding.id()), graphics -> NativeClientAccess.render(graphics, binding.render())));
         modBus.addListener((RegisterKeyMappingsEvent event) -> {
             for (ClientKeyBinding key : binding.keys()) {
