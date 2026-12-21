@@ -57,13 +57,22 @@ final class RuntimeOperations {
         return field.get(target);
     }
 
-    void stageRuntimeConfiguration(String worldName, String generatorId) throws ReflectiveOperationException {
+    Runnable stageRuntimeConfiguration(String worldName, String generatorId) throws ReflectiveOperationException {
         Object bukkitServer = Bukkit.getServer();
         if (bukkitServer == null) {
             throw new IllegalStateException("Bukkit server is unavailable.");
         }
 
-        Field configurationField = RuntimeResolution.resolveField(bukkitServer.getClass(), "configuration");
+        Field configurationField;
+        try {
+            configurationField = RuntimeResolution.resolveField(bukkitServer.getClass(), "configuration");
+        } catch (NoSuchFieldException modernPaper) {
+            // Paper 26.4 resolves runtime generators through the live global config.
+            Class<?> type = Class.forName("io.papermc.paper.configuration.GlobalConfiguration");
+            Object global = type.getMethod("get").invoke(null);
+            Class<?> record = Class.forName(type.getName() + "$WorldGenerators");
+            return stagePaperGenerator(global, record, worldName, generatorId);
+        }
         Object rawConfiguration = configurationField.get(bukkitServer);
         if (!(rawConfiguration instanceof YamlConfiguration configuration)) {
             throw new IllegalStateException("CraftServer configuration field is unavailable.");
@@ -80,6 +89,23 @@ final class RuntimeOperations {
         }
 
         worldSection.set("generator", generatorId);
+        return () -> {};
+    }
+
+    @SuppressWarnings("unchecked")
+    static Runnable stagePaperGenerator(Object global, Class<?> entryType, String world, String id)
+            throws ReflectiveOperationException {
+        var field = RuntimeResolution.resolveField(global.getClass(), "worldGenerators");
+        Map<String, Object> generators = (Map<String, Object>) field.get(global);
+        Object previous = generators.get(world);
+        Object provider = previous == null ? null : entryType.getMethod("biomeProvider").invoke(previous);
+        Object staged = entryType.getConstructor(String.class, String.class).newInstance(id, provider);
+        generators.put(world, staged);
+        return () -> {
+            if (generators.get(world) != staged) return;
+            if (previous == null) generators.remove(world);
+            else generators.put(world, previous);
+        };
     }
 
     Object getRuntimeDatapackDimensions(RuntimeCapabilities capabilities) throws ReflectiveOperationException {

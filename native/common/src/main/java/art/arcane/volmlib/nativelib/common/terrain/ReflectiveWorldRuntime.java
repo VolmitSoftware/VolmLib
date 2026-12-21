@@ -33,8 +33,8 @@ public abstract class ReflectiveWorldRuntime implements NativeWorldRuntime {
     public World create(WorldRuntimeOptions options, WorldRuntimeExecution execution) throws ReflectiveOperationException {
         RuntimeOperations operations = new RuntimeOperations(execution);
         Object storageAccess = null;
+        Runnable restoreGenerator = operations.stageRuntimeConfiguration(options.worldName(), options.generatorId());
         try {
-            operations.stageRuntimeConfiguration(options.worldName(), options.generatorId());
             Object stemKey = operations.createRuntimeLevelStemKey(options.worldKey());
             if (capabilities.paperLikeFlavor() == RuntimeCapabilities.PaperLikeFlavor.CURRENT_INFO_AND_DATA) {
                 Object dimensionKey = operations.createDimensionKey(stemKey);
@@ -63,7 +63,11 @@ public abstract class ReflectiveWorldRuntime implements NativeWorldRuntime {
             return WorldIdentity.resolve(options.worldKey()).orElseThrow(() -> new IllegalStateException(
                     "Native runtime backend did not load world \"" + options.worldName() + "\"."));
         } finally {
-            operations.closeLevelStorageAccess(storageAccess);
+            try {
+                operations.closeLevelStorageAccess(storageAccess);
+            } finally {
+                restoreGenerator.run();
+            }
         }
     }
 
