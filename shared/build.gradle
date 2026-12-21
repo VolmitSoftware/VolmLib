@@ -34,35 +34,6 @@ tasks.named('compileTestJava', JavaCompile).configure {
     options.release.set(17)
 }
 
-// Keep the builder out of the runtime JAR. Use the same verified mirror and fallback as Iris.
-def atlasTools = rootProject.file('studio-pack')
-def atlasPath = 'volmit/studio/VolmitAtlas.zip'
-sourceSets.main.resources.exclude(atlasPath)
-sourceSets {
-    atlasBuilder {
-        java.srcDir(atlasTools)
-        compileClasspath = sourceSets.main.output.classesDirs
-        runtimeClasspath = output + compileClasspath + files('src/main/resources')
-    }
-}
-def prepareVolmitAtlas = tasks.register('prepareVolmitAtlas', JavaExec) {
-    group = 'build'
-    description = 'Resolve VolmitAtlas and verify every catalog block and texture before packaging.'
-    classpath = sourceSets.atlasBuilder.runtimeClasspath
-    mainClass = 'PrepareAtlas'
-    workingDir(atlasTools)
-    def archive = layout.buildDirectory.file("generated/atlas/${atlasPath}")
-    inputs.files(new File(atlasTools, 'blocks.txt'), new File(atlasTools, 'textures.txt'))
-    inputs.file(file("src/main/resources/${atlasPath}"))
-    outputs.file(archive)
-    args(!gradle.startParameter.offline, archive.get().asFile.absolutePath)
-}
-tasks.named('processResources').configure {
-    from(prepareVolmitAtlas) {
-        into('volmit/studio')
-    }
-}
-
 configurations {
     spigotCompatibility {
         canBeConsumed = false
