@@ -156,7 +156,10 @@ public class Board {
         boolean hideScores = boardSettings.getBoardProvider().hideScoreNumbers(player);
         BoardTextFormat textFormat = boardSettings.getBoardProvider().getTextFormat();
 
-        if (useNormalBackend && textFormat != BoardTextFormat.LEGACY) {
+        // CraftBukkit lacks Paper's Objective.numberFormat API even on versions
+        // whose native sidebar packets support blank score numbers.
+        if (useNormalBackend && (textFormat != BoardTextFormat.LEGACY
+                || hideScores && !NUMBER_FORMATS.isSupported() && packetSidebar.canHideScores())) {
             useNormalBackend = false;
             removeNormalObjective();
             restorePreviousScoreboard();
@@ -602,6 +605,10 @@ public class Board {
 
         private boolean isSupported() {
             return supported;
+        }
+
+        private boolean canHideScores() {
+            return supported && BRIDGE.supportsNumberFormats();
         }
 
         private String objectiveName() {
