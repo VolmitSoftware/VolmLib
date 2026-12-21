@@ -88,7 +88,7 @@ public final class NetherPortalAccessImpl implements NetherPortalAccess {
         ServerLevel level = level(portal);
         BlockPos position = position(portal);
         BlockState state = level.getBlockState(position);
-        if (!state.is(Blocks.NETHER_PORTAL)) {
+        if (state.getBlock() != Blocks.NETHER_PORTAL) {
             return Optional.empty();
         }
         Direction.Axis axis = state.getValue(NetherPortalBlock.AXIS);
@@ -115,7 +115,7 @@ public final class NetherPortalAccessImpl implements NetherPortalAccess {
         BlockPos originPosition = position(origin);
         BlockState sourceState = originLevel.getBlockState(originPosition);
         Direction.Axis sourceAxis = sourceState.getOptionalValue(NetherPortalBlock.AXIS).orElse(Direction.Axis.X);
-        Vec3 relative = sourceState.is(Blocks.NETHER_PORTAL)
+        Vec3 relative = sourceState.getBlock() == Blocks.NETHER_PORTAL
                 ? entity.getRelativePortalPosition(sourceAxis, rectangle(originLevel, originPosition, sourceState, sourceAxis))
                 : new Vec3(0.5, 0, 0);
         EntityDimensions dimensions = entity.getDimensions(entity.getPose());

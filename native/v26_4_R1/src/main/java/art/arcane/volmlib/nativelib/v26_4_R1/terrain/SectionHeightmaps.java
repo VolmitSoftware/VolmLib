@@ -125,7 +125,7 @@ final class SectionHeightmaps {
                 }
             }
             int mask = 0;
-            if (!state.is(Blocks.AIR)) {
+            if (state.getBlock() != Blocks.AIR) {
                 for (int index = 0; index < predicates.size(); index++) {
                     if (predicates.get(index).test(state)) {
                         mask |= 1 << index;

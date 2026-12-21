@@ -169,7 +169,7 @@ public final class NativeStructureFoundationBuilder {
                     break;
                 }
                 BlockState state = world.getBlockState(position.set(column.x(), y, column.z()));
-                if (state.is(expectedStilt.getBlock())) {
+                if (state.getBlock() == expectedStilt.getBlock()) {
                     stiltBlocks++;
                     stiltColumn = true;
                     if (y == area.minY()) {

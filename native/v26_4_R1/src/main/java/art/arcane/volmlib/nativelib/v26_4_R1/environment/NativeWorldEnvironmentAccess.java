@@ -58,7 +58,7 @@ public final class NativeWorldEnvironmentAccess implements WorldEnvironmentAcces
         if (fluid.is(FluidTags.LAVA) && eye.y < position.getY() + fluid.getHeight(world, position)) {
             return WorldEnvironment.EyeMedium.LAVA;
         }
-        return world.getBlockState(position).is(Blocks.POWDER_SNOW)
+        return world.getBlockState(position).getBlock() == Blocks.POWDER_SNOW
             ? WorldEnvironment.EyeMedium.POWDER_SNOW : WorldEnvironment.EyeMedium.NONE;
     }
 

@@ -112,8 +112,8 @@ public final class NativeStructureTemplateOccupancy {
 
     public static boolean isSolidBase(BlockState state) {
         return state != null && state.isSolid()
-                && !state.is(Blocks.STRUCTURE_VOID)
-                && !state.is(Blocks.JIGSAW)
+                && state.getBlock() != Blocks.STRUCTURE_VOID
+                && state.getBlock() != Blocks.JIGSAW
                 && state.getFluidState().isEmpty();
     }
 
