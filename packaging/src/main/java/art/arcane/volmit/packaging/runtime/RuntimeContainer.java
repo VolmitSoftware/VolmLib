@@ -40,11 +40,11 @@ import java.util.zip.CRC32;
 public final class RuntimeContainer {
     public static final String ENTRY = "META-INF/volmit/runtime.xz";
     private static final String METADATA = "META-INF/volmit/runtime.properties";
-    private static final int MAGIC = 0x56504B33;
+    static final int MAGIC = 0x56504B33;
     private static final int MAXIMUM_ENTRIES = 0xFFFF;
     private static final int MAXIMUM_STRINGS = 0xFFFFFF;
     private static final int MAXIMUM_SHARED_PREFIX = 0xFF;
-    private static final long MAXIMUM_BYTES = 256L * 1024 * 1024;
+    static final long MAXIMUM_BYTES = 256L * 1024 * 1024;
 
     private RuntimeContainer() {
     }
@@ -189,6 +189,7 @@ public final class RuntimeContainer {
     }
 
     private static void readEntries(DataInputStream input, Set<String> seen, EntrySink sink) throws IOException {
+        input = RuntimeBands.open(input);
         if (input.readInt() != MAGIC) {
             throw new IOException("Embedded runtime container has an unknown format");
         }
@@ -358,7 +359,7 @@ public final class RuntimeContainer {
     }
 
     /** The length of a class's header and constant pool, or 0 when {@code content} is not a class this can parse. */
-    private static int head(String name, byte[] content) {
+    static int head(String name, byte[] content) {
         if (!name.endsWith(".class") || content.length < 10) {
             return 0;
         }

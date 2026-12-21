@@ -1,5 +1,6 @@
 package art.arcane.volmit.packaging;
 
+import art.arcane.volmit.packaging.runtime.RuntimeBands;
 import art.arcane.volmit.packaging.runtime.RuntimeContainer;
 import org.junit.jupiter.api.Test;
 
@@ -7,8 +8,10 @@ import java.io.ByteArrayInputStream;
 import java.io.DataInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 
@@ -20,6 +23,36 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class RuntimeContainerTest {
     private static final List<Class<?>> CLASSES = List.of(PackedJar.class, ShrinkRules.class, JarShrinker.class,
             RuntimeContainer.class, PackagingArtifact.class, RuntimeContainerTest.class);
+
+    @Test
+    void bandedContainerPreservesEveryEntryAndIsDeterministic() throws IOException {
+        var entries = sample();
+        entries.add(Map.entry("bands/Codec.class", classBytes(RuntimeBands.class)));
+        entries.add(Map.entry("zero.bin", new byte[0]));
+        byte[] original = RuntimeContainer.encode(entries);
+        byte[] banded = RuntimeBands.encode(original);
+        assertEquals(0x56504B34, ByteBuffer.wrap(banded).getInt());
+        assertArrayEquals(banded, RuntimeBands.encode(original));
+        var restored = RuntimeContainer.decode(new ByteArrayInputStream(banded));
+        assertArrayEquals(original, RuntimeContainer.encode(restored));
+    }
+
+    @Test
+    void rejectsBrokenDirectoriesAndExtraOrTruncatedBandData() throws IOException {
+        byte[] bytes = RuntimeBands.encode(RuntimeContainer.encode(sample()));
+        for (int length : new int[]{0, 3, 8, 1027, bytes.length / 2, bytes.length - 1, bytes.length + 1}) {
+            byte[] changed = Arrays.copyOf(bytes, length);
+            assertThrows(IOException.class, () -> RuntimeContainer.decode(new ByteArrayInputStream(changed)));
+        }
+        for (int length : new int[]{-1, 0, 7, 9, Integer.MAX_VALUE}) {
+            byte[] changed = bytes.clone();
+            ByteBuffer.wrap(changed).putInt(4, length);
+            assertThrows(IOException.class, () -> RuntimeContainer.decode(new ByteArrayInputStream(changed)));
+        }
+        byte[] invalid = bytes.clone();
+        ByteBuffer.wrap(invalid).putInt(1028, 0x56504B34);
+        assertThrows(IOException.class, () -> RuntimeContainer.decode(new ByteArrayInputStream(invalid)));
+    }
 
     @Test
     void decodesEveryEntryInTheOrderItWasEncoded() throws IOException {

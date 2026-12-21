@@ -1,5 +1,6 @@
 package art.arcane.volmit.packaging;
 
+import art.arcane.volmit.packaging.runtime.RuntimeBands;
 import art.arcane.volmit.packaging.runtime.RuntimeContainer;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -34,6 +35,8 @@ import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.commons.ClassRemapper;
 import org.objectweb.asm.commons.Remapper;
+import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.MethodInsnNode;
 import org.tukaani.xz.LZMA2Options;
 import org.tukaani.xz.XZInputStream;
 import org.tukaani.xz.XZOutputStream;
@@ -231,7 +234,8 @@ public abstract class PackedJar extends DefaultTask {
             }
         }
         Set<String> retained = bootstrapClosure(contents, hooks);
-        Map<String, byte[]> relocated = relocateBootstrap(reachableBootstrap(bootstrap), namespace);
+        Map<String, byte[]> reachable = reachableBootstrap(bootstrap);
+        Map<String, byte[]> relocated = relocateBootstrap(legacyBootstrap(reachable), namespace);
         if (!relocated.containsKey(runtime + ".class")) {
             throw new IOException("Packed runtime template is missing");
         }
@@ -275,18 +279,32 @@ public abstract class PackedJar extends DefaultTask {
             throw new IOException("Embedded runtime exceeds " + MAXIMUM_RUNTIME_BYTES + " byte limit: " + payload.length);
         }
         byte[] compressed = compressRuntime(payload, options.releaseCompression());
-        outer.put(RuntimeContainer.ENTRY, compressed);
-        String hash = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(payload));
-        String metadata = "pluginName=" + descriptor.pluginName() + "\nsha256=" + hash + "\n";
-        outer.put(METADATA, metadata.getBytes(StandardCharsets.UTF_8));
-        byte[] packed = writeJar(outer, false);
-        if (options.releaseCompression()) {
-            byte[] optimized = writeReleaseJar(outer, options.compressionCache());
-            if (optimized.length < packed.length) {
-                packed = optimized;
+        byte[] packed = packRuntime(outer, descriptor, payload, compressed, options);
+        // Compare complete JARs. The extra decoder must earn its space and fit the plugin's bootstrap budget.
+        if (options.releaseCompression() && (options.maximumBootstrapClasses() == null
+                || retained.size() + reachable.size() <= options.maximumBootstrapClasses())) {
+            byte[] banded = bandedPayload(blob);
+            if (banded != null) {
+                LZMA2Options profile = new LZMA2Options(9);
+                profile.setNiceLen(273);
+                profile.setDepthLimit(2048);
+                profile.setPb(0);
+                profile.setLcLp(4, 0);
+                byte[] candidate = compressRuntime(banded, profile);
+                if (candidate.length < compressed.length) {
+                    Map<String, byte[]> decoder = relocateBootstrap(reachable, namespace);
+                    outer.putAll(decoder);
+                    byte[] alternative = packRuntime(outer, descriptor, banded, candidate, options);
+                    if (alternative.length < packed.length) {
+                        packed = alternative;
+                        contents.putAll(decoder);
+                        bootstrapClasses = retained.size() + decoder.size();
+                        bootstrapBytes += bytes(decoder) - bytes(relocated);
+                    }
+                }
             }
         }
-        verifyCompactRuntime(packed, contents, hash, output);
+        verifyCompactRuntime(packed, contents, output);
         boolean compressedRuntime = packed.length < ordinary.length;
         byte[] selected = compressedRuntime ? packed : ordinary;
         if (options.maximumBytes() != null && selected.length > options.maximumBytes()) {
@@ -305,8 +323,37 @@ public abstract class PackedJar extends DefaultTask {
                 ordinary.length);
     }
 
+    private static long bytes(Map<String, byte[]> entries) {
+        return entries.values().stream().mapToLong(value -> value.length).sum();
+    }
+
+    private static byte[] bandedPayload(Map<String, byte[]> blob) {
+        try {
+            return RuntimeBands.encode(blob);
+        } catch (IOException unsupported) {
+            // Opaque, malformed or future class layouts remain representable by the original container.
+            return null;
+        }
+    }
+
+    private static byte[] packRuntime(Map<String, byte[]> outer, Descriptor descriptor, byte[] payload,
+                                      byte[] compressed, PackOptions options) throws IOException, NoSuchAlgorithmException {
+        outer.put(RuntimeContainer.ENTRY, compressed);
+        String hash = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(payload));
+        String metadata = "pluginName=" + descriptor.pluginName() + "\nsha256=" + hash + "\n";
+        outer.put(METADATA, metadata.getBytes(StandardCharsets.UTF_8));
+        byte[] packed = writeJar(outer, false);
+        if (options.releaseCompression()) {
+            byte[] optimized = writeReleaseJar(outer, options.compressionCache());
+            if (optimized.length < packed.length) {
+                packed = optimized;
+            }
+        }
+        return packed;
+    }
+
     /** Rebuilds the runtime the way the plugin will on first start and requires exactly the packed contents back. */
-    private static void verifyCompactRuntime(byte[] packed, Map<String, byte[]> contents, String hash, Path output)
+    private static void verifyCompactRuntime(byte[] packed, Map<String, byte[]> contents, Path output)
             throws IOException {
         Files.createDirectories(output.toAbsolutePath().getParent());
         Path temporary = Files.createTempFile(output.toAbsolutePath().getParent(), "packed-", ".jar");
@@ -603,6 +650,31 @@ public abstract class PackedJar extends DefaultTask {
             }
         }
         return retained;
+    }
+
+    /** VPK3 needs no band decoder. Remove its input filter, whose argument and return type are identical. */
+    private static Map<String, byte[]> legacyBootstrap(Map<String, byte[]> bootstrap) {
+        String bands = TEMPLATE_PACKAGE + "RuntimeBands";
+        String container = TEMPLATE_PACKAGE + "RuntimeContainer.class";
+        if (!bootstrap.containsKey(bands + ".class")) {
+            return bootstrap;
+        }
+        Map<String, byte[]> legacy = new TreeMap<>(bootstrap);
+        legacy.remove(bands + ".class");
+        ClassNode node = new ClassNode();
+        new ClassReader(legacy.get(container)).accept(node, 0);
+        for (var method : node.methods) {
+            for (var instruction : method.instructions.toArray()) {
+                if (instruction instanceof MethodInsnNode call && call.owner.equals(bands)
+                        && call.name.equals("open") && call.getOpcode() == Opcodes.INVOKESTATIC) {
+                    method.instructions.remove(call);
+                }
+            }
+        }
+        ClassWriter writer = new ClassWriter(0);
+        node.accept(writer);
+        legacy.put(container, writer.toByteArray());
+        return legacy;
     }
 
     private static Map<String, byte[]> relocateBootstrap(Map<String, byte[]> bootstrap, String namespace)

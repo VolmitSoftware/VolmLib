@@ -754,6 +754,48 @@ public class PackedJarTest {
     }
 
     @Test
+    void bandedReleaseLoadsAndRespectsTheOriginalBootstrapBudget() throws Exception {
+        var contents = compactPlugin("BandedLoad");
+        // A varied body of real bytecode, including switches, invokedynamic and stack maps.
+        Path util = Path.of(java.net.URI.create("jrt:/java.base/java/util"));
+        try (Stream<Path> files = Files.list(util)) {
+            for (Path file : files.filter(path -> path.toString().endsWith(".class")).sorted().toList()) {
+                contents.put("fixture/" + file.getFileName(), Files.readAllBytes(file));
+            }
+        }
+        Path source = directory.resolve("input.jar");
+        Files.write(source, PackedJar.writeJar(contents, false));
+        Path packed = directory.resolve("banded.jar");
+        var bootstrap = PackedJar.bootstrapClasses();
+        var result = PackedJar.writePackedJar(source, packed, bootstrap, compactOptions());
+        String decoder = "test/Main/xz/RuntimeBands.class";
+        assertTrue(PackedJar.readJar(packed).containsKey(decoder));
+        var restored = PackedJar.readRuntime(packed);
+        for (var entry : contents.entrySet()) {
+            if (!entry.getKey().equals("test/Main.class")) {
+                assertArrayEquals(entry.getValue(), restored.get(entry.getKey()), entry.getKey());
+            }
+        }
+        try (URLClassLoader loader = new PluginLoader(new URL[]{packed.toUri().toURL()},
+                ClassLoader.getPlatformClassLoader())) {
+            Class.forName("test.Main", true, loader);
+            assertSame(loader, loader.loadClass("test.data.Deferred7").getClassLoader());
+        }
+
+        Path legacy = directory.resolve("legacy.jar");
+        var limited = new PackedJar.PackOptions(List.of(), List.of(), PackedJar.NativeOptions.empty(), null,
+                result.bootstrapClasses() - 1, directory.resolve("compression-cache"), List.of("assets/"), List.of(), true);
+        PackedJar.writePackedJar(source, legacy, bootstrap, limited);
+        assertFalse(PackedJar.readJar(legacy).containsKey(decoder));
+        assertTrue(Files.size(packed) < Files.size(legacy));
+        try (URLClassLoader loader = new PluginLoader(new URL[]{legacy.toUri().toURL()},
+                ClassLoader.getPlatformClassLoader())) {
+            Class.forName("test.Main", true, loader);
+            assertSame(loader, loader.loadClass("test.data.Deferred7").getClassLoader());
+        }
+    }
+
+    @Test
     void compactPayloadRebuildsTheSameRuntimeWithoutStoringOuterEntriesTwice() throws Exception {
         Map<String, byte[]> contents = compactPlugin("CompactRuntime");
         Path original = directory.resolve("original.jar");
