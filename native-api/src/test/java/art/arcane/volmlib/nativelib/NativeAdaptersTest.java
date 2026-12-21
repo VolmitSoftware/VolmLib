@@ -19,6 +19,9 @@ public class NativeAdaptersTest {
         assertEquals(NativeVersion.V26_3_R1, NativeVersion.resolve("26.3.build.25-alpha").orElseThrow());
         assertEquals(NativeVersion.V26_4_R1, NativeVersion.resolve("26.4-R0.1-SNAPSHOT").orElseThrow());
         assertEquals(NativeVersion.V26_4_R1, NativeVersion.resolve("26.4.build.1-alpha").orElseThrow());
+        assertEquals(NativeVersion.V26_4_R1, NativeVersion.resolve("26.4.1").orElseThrow());
+        assertEquals(NativeVersion.V26_4_R1, NativeVersion.resolve("26.4.1-R0.1-SNAPSHOT").orElseThrow());
+        assertEquals(NativeVersion.V26_4_R1, NativeVersion.resolve("26.4.1.build.81-alpha").orElseThrow());
         for (String version : new String[]{"1.21.10", "26.1.3", "26.2.1", "27.2", "26.2garbage", "26.2.build.invalid", ""}) {
             assertTrue(version, NativeVersion.resolve(version).isEmpty());
         }
@@ -34,7 +37,7 @@ public class NativeAdaptersTest {
         assertEquals(NativeVersion.V26_1_R1, NativeVersion.resolve("26.1.0").orElseThrow());
         assertTrue(NativeVersion.resolve("1.21.0").isEmpty());
         assertTrue(NativeVersion.resolve("26.3.1").isEmpty());
-        assertTrue(NativeVersion.resolve("26.4.1").isEmpty());
+        assertTrue(NativeVersion.resolve("26.4.2").isEmpty());
     }
 
     @Test

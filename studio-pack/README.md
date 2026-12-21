@@ -22,7 +22,7 @@ The generator runs offline and writes the ZIP directly into the shared library's
 
 ## Artwork and scope
 
-`textures.txt` and `blocks.txt` list compatibility identifiers across Java Edition 1.21.1, 26.1.2, 26.2, 26.3 and 26.4. The drawing routines use hand-selected palettes, seeded patterns and pixel primitives.
+`textures.txt` and `blocks.txt` list compatibility identifiers across Java Edition 1.21.1, 26.1.2, 26.2, 26.3 and 26.4.1. The drawing routines use hand-selected palettes, seeded patterns and pixel primitives.
 
 The ZIP contains PNGs under `assets/minecraft/textures/block/`. Related blocks can share artwork. Water and lava use animation strips. Studio shows a single frame. The pack icon depicts an alpine waterfall at sunset.
 
