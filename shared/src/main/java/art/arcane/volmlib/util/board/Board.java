@@ -156,26 +156,16 @@ public class Board {
         boolean hideScores = boardSettings.getBoardProvider().hideScoreNumbers(player);
         BoardTextFormat textFormat = boardSettings.getBoardProvider().getTextFormat();
 
-        // CraftBukkit lacks Paper's Objective.numberFormat API even on versions
-        // whose native sidebar packets support blank score numbers.
-        if (useNormalBackend && (textFormat != BoardTextFormat.LEGACY
-                || hideScores && !NUMBER_FORMATS.isSupported() && packetSidebar.canHideScores())) {
+        if (useNormalBackend) {
+            // CraftBukkit can support blank scores in packets without Objective.numberFormat.
+            boolean requiresPackets = textFormat != BoardTextFormat.LEGACY
+                    || hideScores && !NUMBER_FORMATS.isSupported() && packetSidebar.canHideScores();
+            if (!requiresPackets && updateNormal(title, entries, slots, hideScores)) {
+                return;
+            }
             useNormalBackend = false;
             removeNormalObjective();
             restorePreviousScoreboard();
-        }
-
-        if (useNormalBackend) {
-            if (!updateNormal(title, entries, slots, hideScores)) {
-                useNormalBackend = false;
-                removeNormalObjective();
-                boolean switchedToPacket = packetSidebar.isSupported()
-                        && packetSidebar.render(title, entries, slots, boardSettings.getScoreDirection(), hideScores, textFormat);
-                if (!switchedToPacket && !packetSidebar.isSupported()) {
-                    ready = false;
-                }
-            }
-            return;
         }
 
         if (!packetSidebar.render(title, entries, slots, boardSettings.getScoreDirection(), hideScores, textFormat)
@@ -347,7 +337,8 @@ public class Board {
     }
 
     public boolean ownsScoreboardAssignment() {
-        return ownsScoreboardAssignment(currentScoreboard(), ownedScoreboard, previousScoreboard);
+        // Packet sidebars leave the player on their original Bukkit scoreboard.
+        return ownsScoreboardAssignment(currentScoreboard(), useNormalBackend ? ownedScoreboard : null, previousScoreboard);
     }
 
     private Objective initializeNormalBackend(Scoreboard scoreboard, String initialTitle) {

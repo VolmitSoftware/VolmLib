@@ -417,6 +417,7 @@ public final class CharacterizationBoardRenderHarness implements AutoCloseable {
         public volatile Supplier<List<String>> lines;
         public volatile int[] slots;
         public volatile boolean hideScoreNumbers;
+        public volatile BoardTextFormat textFormat = BoardTextFormat.LEGACY;
         public final Object proxy;
 
         private ProviderHandle(Supplier<String> title, Supplier<List<String>> lines) {
@@ -437,7 +438,7 @@ public final class CharacterizationBoardRenderHarness implements AutoCloseable {
                     yield new ArrayList<>(this.lines.get());
                 }
                 case "getLineSlots" -> slots;
-                case "getTextFormat" -> cls(PKG + "BoardTextFormat").getField("LEGACY").get(null);
+                case "getTextFormat" -> cls(PKG + "BoardTextFormat").getField(textFormat.name()).get(null);
                 case "hideScoreNumbers" -> {
                     hideScoreNumbersCalls.incrementAndGet();
                     yield this.hideScoreNumbers;
@@ -519,9 +520,13 @@ public final class CharacterizationBoardRenderHarness implements AutoCloseable {
         }
     }
 
-    private void call(Object board, String method) {
+    public boolean ownsScoreboardAssignment(Object board) {
+        return (boolean) call(board, "ownsScoreboardAssignment");
+    }
+
+    private Object call(Object board, String method) {
         try {
-            boardClass.getMethod(method).invoke(board);
+            return boardClass.getMethod(method).invoke(board);
         } catch (InvocationTargetException failure) {
             throw rethrow(failure.getCause());
         } catch (ReflectiveOperationException failure) {

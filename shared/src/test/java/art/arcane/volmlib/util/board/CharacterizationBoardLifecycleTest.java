@@ -7,7 +7,9 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertSame;
+import static org.junit.Assert.assertTrue;
 
 /**
  * Characterization pins for Board lifecycle: normal-backend lease acquisition, the
@@ -174,6 +176,26 @@ public class CharacterizationBoardLifecycleTest {
     }
 
     @Test
+    public void switchingToPacketsAcceptsTheRestoredScoreboardUntilAnotherPluginTakesOver() {
+        harness = CharacterizationBoardRenderHarness.normal();
+        var player = harness.newPlayer();
+        var provider = harness.provider("T", List.of("Line"));
+        Object board = harness.newBoard(player, harness.settings(provider, "DOWN"));
+        assertTrue(harness.ownsScoreboardAssignment(board));
+
+        provider.textFormat = BoardTextFormat.MINI_MESSAGE;
+        harness.update(board);
+        assertSame(player.previousScoreboard, player.currentScoreboard);
+        assertTrue(harness.ownsScoreboardAssignment(board));
+
+        Object foreign = harness.newScoreboardModel().proxy;
+        player.currentScoreboard = foreign;
+        assertFalse(harness.ownsScoreboardAssignment(board));
+        harness.remove(board);
+        assertSame(foreign, player.currentScoreboard);
+    }
+
+    @Test
     public void unsupportedTeamOperationDropsTheNormalBackendAndUnregisters() {
         harness = CharacterizationBoardRenderHarness.normal();
         CharacterizationBoardRenderHarness.PlayerHandle player = harness.newPlayer();
@@ -194,6 +216,8 @@ public class CharacterizationBoardLifecycleTest {
         // The normal backend is abandoned: the "board" objective is unregistered, and with the
         // packet bridge unsupported headlessly the board goes fully inert.
         assertEquals(List.of("board"), model.unregisteredObjectives);
+        assertSame(player.previousScoreboard, player.currentScoreboard);
+        assertTrue(harness.ownsScoreboardAssignment(board));
         int linesCallsBefore = provider.linesCalls.get();
         harness.update(board);
         assertEquals(linesCallsBefore, provider.linesCalls.get());
