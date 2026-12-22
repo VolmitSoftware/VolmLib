@@ -45,6 +45,7 @@ import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Consumer;
+import java.util.zip.GZIPOutputStream;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.SSLServerSocket;
 import javax.net.ssl.SSLSocket;
@@ -415,9 +416,10 @@ public final class EditorListener implements AutoCloseable {
         } finally { late.cancel(false); }
     }
 
-    private static byte[] encode(EditorResponse response, boolean keepAlive) {
+    static byte[] encode(EditorResponse response, boolean keepAlive) throws IOException {
         StringBuilder head = new StringBuilder("HTTP/1.1 ").append(response.status()).append(' ').append(reason(response.status())).append("\r\n");
         byte[] body = response.body().map((JsonElement json) -> GSON.toJson(json).getBytes(StandardCharsets.UTF_8)).orElse(new byte[0]);
+        if ("gzip".equals(response.headers().get("Content-Encoding"))) body = gzip(body);
         if (response.body().isPresent()) head.append("Content-Type: application/json; charset=utf-8\r\n");
         head.append("Content-Length: ").append(body.length).append("\r\n");
         if (!response.headers().containsKey("Cache-Control")) head.append("Cache-Control: no-store\r\n");
@@ -431,6 +433,12 @@ public final class EditorListener implements AutoCloseable {
         encoded.writeBytes(head.toString().getBytes(StandardCharsets.ISO_8859_1));
         encoded.writeBytes(body);
         return encoded.toByteArray();
+    }
+
+    private static byte[] gzip(byte[] body) throws IOException {
+        ByteArrayOutputStream packed = new ByteArrayOutputStream(body.length / 8 + 64);
+        try (GZIPOutputStream output = new GZIPOutputStream(packed)) { output.write(body); }
+        return packed.toByteArray();
     }
 
     private static String reason(int status) {

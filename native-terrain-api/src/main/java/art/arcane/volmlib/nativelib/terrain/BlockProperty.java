@@ -7,10 +7,10 @@ import org.jetbrains.annotations.NotNull;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
-import java.util.TreeSet;
 import java.util.function.Function;
 
 public class BlockProperty {
@@ -33,7 +33,7 @@ public class BlockProperty {
         this.name = name;
         this.type = type;
         this.defaultValue = defaultValue;
-        this.values = Collections.unmodifiableSet(new TreeSet<>(values));
+        this.values = Collections.unmodifiableSet(new LinkedHashSet<>(values));
         this.nameFunction = (Function<Object, String>) (Object) nameFunction;
         jsonFunction = NATIVES.contains(type) ? Function.identity() : this.nameFunction::apply;
     }

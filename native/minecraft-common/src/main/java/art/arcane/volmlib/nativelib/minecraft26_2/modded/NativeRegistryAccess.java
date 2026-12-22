@@ -112,6 +112,34 @@ public final class NativeRegistryAccess {
         return members.isEmpty() ? null : members;
     }
 
+    /**
+     * Every key of a server registry by its Minecraft name, such as {@code worldgen/placed_feature}.
+     */
+    public List<String> registryKeys(String name) {
+        List<String> keys = new ArrayList<>();
+        HolderLookup.RegistryLookup<Object> registry = registry(ResourceKey.createRegistryKey(Identifier.parse(name)));
+        if (registry == null) {
+            warnings.accept(name);
+            return keys;
+        }
+        registry.listElementIds().forEach(key -> keys.add(key.identifier().toString()));
+        return keys;
+    }
+
+    /**
+     * Every tag of a server registry, without the leading {@code #}.
+     */
+    public List<String> tagKeys(String name) {
+        List<String> keys = new ArrayList<>();
+        HolderLookup.RegistryLookup<Object> registry = registry(ResourceKey.createRegistryKey(Identifier.parse(name)));
+        if (registry == null) {
+            warnings.accept(name + " tag");
+            return keys;
+        }
+        registry.listTagIds().forEach(tag -> keys.add(tag.location().toString()));
+        return keys;
+    }
+
     public List<String> blockKeys() {
         List<String> keys = new ArrayList<>();
         for (Identifier identifier : BuiltInRegistries.BLOCK.keySet()) {

@@ -5,7 +5,10 @@ import com.google.gson.JsonObject;
 import java.util.Map;
 import java.util.Optional;
 
-/** The answer to an {@link EditorRequest}: an HTTP status, optional headers and an optional JSON body. */
+/**
+ * The answer to an {@link EditorRequest}: an HTTP status, optional headers and an optional JSON body. The direct listener
+ * compresses the body of an answer whose {@code Content-Encoding} is {@code gzip}; set it only when the client accepts gzip.
+ */
 public record EditorResponse(int status, Map<String, String> headers, Optional<JsonElement> body) {
     public EditorResponse {
         if (status < 100 || status > 599) throw new IllegalArgumentException("status must be 100..599");

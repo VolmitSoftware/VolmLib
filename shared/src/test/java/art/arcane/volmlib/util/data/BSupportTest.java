@@ -12,10 +12,13 @@ import org.objectweb.asm.Type;
 import java.io.InputStream;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.Mockito.mockStatic;
 
@@ -125,6 +128,34 @@ public class BSupportTest {
                 for (Material substrate : new Material[]{Material.CRIMSON_NYLIUM, Material.WARPED_NYLIUM, Material.SOUL_SOIL}) {
                     assertTrue(fungus + " on " + substrate, support.canPlaceOnto(fungus, substrate));
                 }
+            }
+        }
+    }
+
+    @Test
+    public void materialKeysNamesAndMixedCaseResolveAlike() {
+        try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
+            bukkit.when(() -> Bukkit.createBlockData(Material.AIR)).thenReturn(blockData(Material.AIR));
+            BSupport<Object> support = new BSupport<Object>() {
+            };
+
+            for (String bread : List.of("minecraft:bread", "bread", "BREAD", "Minecraft:Bread", " bread ")) {
+                assertSame(bread, Material.BREAD, support.getMaterialOrNull(bread));
+                assertSame(bread, Material.BREAD, support.getMaterial(bread));
+            }
+        }
+    }
+
+    @Test
+    public void unknownMaterialsStillFallBackToAir() {
+        try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
+            bukkit.when(() -> Bukkit.createBlockData(Material.AIR)).thenReturn(blockData(Material.AIR));
+            BSupport<Object> support = new BSupport<Object>() {
+            };
+
+            for (String unknown : new String[]{"minecraft:not_an_item", "somemod:bread", "", null}) {
+                assertNull(unknown, support.getMaterialOrNull(unknown));
+                assertSame(unknown, Material.AIR, support.getMaterial(unknown));
             }
         }
     }

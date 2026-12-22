@@ -9,6 +9,7 @@ import java.util.Map;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.core.Registry;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.Registries;
@@ -43,6 +44,35 @@ public class NativeRegistryAccessImpl extends NativeBlockAccessImpl implements N
             biomes.add(biome);
         }
         return biomes;
+    }
+
+    @Override
+    public KList<String> getRegistryKeys(String registry) {
+        KList<String> keys = new KList<>();
+        try {
+            currentRegistry(registry).listElementIds().forEach(key -> keys.add(key.identifier().toString()));
+        } catch (RuntimeException e) {
+            throw new IllegalStateException("Iris failed to read registered " + registry + " keys from the Minecraft registry", e);
+        }
+        return keys;
+    }
+
+    @Override
+    public KList<String> getTagKeys(String registry) {
+        KList<String> keys = new KList<>();
+        try {
+            currentRegistry(registry).listTagIds().forEach(tag -> keys.add(tag.location().toString()));
+        } catch (RuntimeException e) {
+            throw new IllegalStateException("Iris failed to read registered " + registry + " tags from the Minecraft registry", e);
+        }
+        return keys;
+    }
+
+    // Loot tables are only in this lookup, and /reload replaces it.
+    private static HolderLookup.RegistryLookup<Object> currentRegistry(String registry) {
+        MinecraftServer server = ((CraftServer) Bukkit.getServer()).getServer();
+        return server.reloadableRegistries().lookup()
+                .lookupOrThrow(ResourceKey.createRegistryKey(Identifier.parse(registry)));
     }
 
     @Override

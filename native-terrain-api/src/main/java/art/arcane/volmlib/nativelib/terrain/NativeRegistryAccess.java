@@ -9,6 +9,12 @@ import org.bukkit.block.Biome;
 public interface NativeRegistryAccess extends NativeBlockAccess {
     KList<Biome> getBiomes();
 
+    /** Every key of a server registry by its Minecraft name, such as {@code worldgen/placed_feature}, as of the last datapack reload. */
+    KList<String> getRegistryKeys(String registry);
+
+    /** Every tag of a server registry, without the leading {@code #}. */
+    KList<String> getTagKeys(String registry);
+
     KList<String> getStructureKeys();
 
     KList<String> getJigsawStructureKeys();

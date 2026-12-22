@@ -35,6 +35,7 @@ import java.lang.reflect.Method;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Collectors;
 
@@ -482,13 +483,11 @@ public abstract class BSupport<P> {
     }
 
     public Material getMaterialOrNull(String bdx) {
-        try {
-            return Material.valueOf(bdx.trim().toUpperCase());
-        } catch (Throwable e) {
-            reportError(e);
+        Material material = bdx == null ? null : Material.matchMaterial(bdx.trim().toLowerCase(Locale.ROOT));
+        if (material == null) {
             warnUnresolved("material:" + bdx, "Unknown Material: " + bdx);
-            return null;
         }
+        return material;
     }
 
     public Material getMaterial(String bdx) {
