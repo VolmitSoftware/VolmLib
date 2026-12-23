@@ -19,7 +19,8 @@ public enum ReservedFlag implements MantleFlag {
     CUSTOM_ACTIVE,
     SCRIPT,
     FLOATING_OBJECT,
-    RIVER_HYDROLOGY;
+    RIVER_HYDROLOGY,
+    LOOSE_ROCK;
 
     @Override
     public boolean isCustom() {
