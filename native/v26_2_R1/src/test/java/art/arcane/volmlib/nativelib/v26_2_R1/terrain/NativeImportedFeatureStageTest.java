@@ -13,6 +13,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.Assert.assertNull;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -43,7 +44,7 @@ public class NativeImportedFeatureStageTest {
         stage.prepare(null);
         verify(policy, times(3)).control();
         verify(policy, never()).visibleBiomeKeys();
-        verify(policy, never()).placement();
+        verify(policy, never()).placement(anyInt(), anyInt());
     }
 
     @Test

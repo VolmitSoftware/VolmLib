@@ -4,11 +4,12 @@ import net.minecraft.core.BlockPos;
 import art.arcane.volmlib.nativelib.terrain.NativeBlockState;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
-import net.minecraft.tags.BlockTags;
 import net.minecraft.world.level.EmptyBlockGetter;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.SpeleothemBlock;
+import net.minecraft.world.level.block.StandingSignBlock;
+import net.minecraft.world.level.block.WallSignBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.SpeleothemThickness;
@@ -165,7 +166,10 @@ public final class NativeBlockProperties {
         if (state == null) {
             return false;
         }
-        return state.getBlock().defaultBlockState().is(BlockTags.BLOCKS_MOTION);
+        // The game's blocks_motion tag says the same, but tags load with a server and packs are validated before that.
+        Block block = state.getBlock();
+        return block.defaultBlockState().isSolid() && block != Blocks.COBWEB && block != Blocks.BAMBOO_SAPLING
+                && !(block instanceof StandingSignBlock) && !(block instanceof WallSignBlock);
     }
 
     public static boolean isOccluding(BlockState state) {

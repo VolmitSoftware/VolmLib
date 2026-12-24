@@ -44,12 +44,6 @@
         "replacement": "entity.invulnerableTime = $1;"
       }
     ],
-    "art/arcane/volmlib/nativelib/minecraft26_2/modded/NativeBlockProperties.java": [
-      {
-        "pattern": "\\.is\\(BlockTags\\.BLOCKS_MOTION\\)",
-        "replacement": ".blocksMotion()"
-      }
-    ],
     "forge/art/arcane/volmlib/nativelib/minecraft26_2/forge/NativeForgeLoader.java": [
       {
         "pattern": "\\.putAttributes\\(original\\.attributes\\(\\)\\)",

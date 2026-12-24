@@ -198,6 +198,16 @@ public class NativeImportedFeatureBlockChangeTest {
         assertEquals(Set.of(REJECTED, UNTOUCHED), fixture.saved);
     }
 
+    @Test
+    public void aStepThePolicyRefusesInTheChunkPlacesNothing() {
+        Fixture fixture = new Fixture(false, false);
+        fixture.stepRefused = true;
+        fixture.run();
+
+        assertFalse(fixture.nextFeaturePlaced);
+        assertEquals(Set.of(REPLACED, REMOVED, PROTECTED, REJECTED, UNTOUCHED, DIRECT), fixture.saved);
+    }
+
     private static final class Fixture {
         private final WorldGenLevel level = mock(WorldGenLevel.class);
         private final ChunkAccess chunk = mock(ChunkAccess.class);
@@ -214,6 +224,7 @@ public class NativeImportedFeatureBlockChangeTest {
         private boolean failSnapshotRead;
         private boolean snapshotReadsFail;
         private boolean nextFeaturePlaced;
+        private boolean stepRefused;
 
         @SuppressWarnings("unchecked")
         private Fixture(boolean guarded, boolean failAfterWrite) {
@@ -249,9 +260,9 @@ public class NativeImportedFeatureBlockChangeTest {
             when(policy.control()).thenReturn(control);
             when(policy.visibleBiomeKeys()).thenReturn(Set.of("minecraft:plains"));
             when(policy.customBiomeDerivatives()).thenReturn(List.of());
-            when(policy.placement()).thenReturn(new NativeImportedFeaturePolicy.Placement(
+            when(policy.placement(0, 0)).thenReturn(new NativeImportedFeaturePolicy.Placement(
                     guarded, false, null, null,
-                    (x, y, z) -> PROTECTED.equals(new BlockPos(x, y, z)), null));
+                    (x, y, z) -> PROTECTED.equals(new BlockPos(x, y, z)), null, step -> !stepRefused));
             when(policy.trackedBlockPositions(any())).thenReturn(trackedPositions);
             doAnswer(invocation -> {
                 NativeBlockChangeSet written = invocation.getArgument(0);

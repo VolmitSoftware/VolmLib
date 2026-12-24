@@ -5,6 +5,7 @@ import art.arcane.volmlib.nativelib.terrain.NativeBlockPositionPredicate;
 import java.util.List;
 import java.util.Set;
 import java.util.function.IntBinaryOperator;
+import java.util.function.IntPredicate;
 
 public interface NativeImportedFeaturePolicy<D> {
     D dimension();
@@ -13,7 +14,8 @@ public interface NativeImportedFeaturePolicy<D> {
     NativeImportedFeatureControl control();
     Set<String> visibleBiomeKeys();
     List<DerivativeGroup> customBiomeDerivatives();
-    Placement placement();
+    /** How features go into the chunk. */
+    Placement placement(int chunkX, int chunkZ);
     NativeBlockChangeSet trackedBlockPositions(NativeBlockChangeSet.Bounds bounds);
     void invalidateBlockChanges(NativeBlockChangeSet changes);
     void info(String message);
@@ -23,9 +25,10 @@ public interface NativeImportedFeaturePolicy<D> {
     record DerivativeGroup(String source, String derivativeKey, List<String> customKeys) {
     }
 
+    /** @param runsStep whether a generation step, by its ordinal, places anything in the chunk */
     record Placement(boolean guarded, boolean stacked, IntBinaryOperator surfaceFirstFreeY,
                      IntBinaryOperator floorFirstFreeY, NativeBlockPositionPredicate protectedPosition,
-                     NativeBlockPositionPredicate acceptedBiomePosition) {
+                     NativeBlockPositionPredicate acceptedBiomePosition, IntPredicate runsStep) {
     }
 
 }

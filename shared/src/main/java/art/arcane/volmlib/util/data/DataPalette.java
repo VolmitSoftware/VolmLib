@@ -18,6 +18,8 @@
 
 package art.arcane.volmlib.util.data;
 
+import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
+
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
@@ -25,7 +27,11 @@ import java.util.ArrayList;
 import java.util.List;
 
 public class DataPalette<T> {
+    private static final int SEARCHED_SIZE = 16;
+
     private final List<T> palette;
+    /** Where each value first stands; only kept once the palette is too large to search. */
+    private Object2IntOpenHashMap<T> indexes;
 
     public DataPalette() {
         this(new ArrayList<>(16));
@@ -61,18 +67,30 @@ public class DataPalette<T> {
     }
 
     public int getIndex(T t) {
-        int v = 0;
-
         synchronized (palette) {
-            v = palette.indexOf(t);
+            int v = palette.size() <= SEARCHED_SIZE ? palette.indexOf(t) : indexes().getInt(t);
 
             if (v == -1) {
                 v = palette.size();
                 palette.add(t);
+                if (indexes != null) {
+                    indexes.put(t, v);
+                }
+            }
+
+            return v;
+        }
+    }
+
+    private Object2IntOpenHashMap<T> indexes() {
+        if (indexes == null) {
+            indexes = new Object2IntOpenHashMap<>(palette.size() * 2);
+            indexes.defaultReturnValue(-1);
+            for (int i = 0; i < palette.size(); i++) {
+                indexes.putIfAbsent(palette.get(i), i);
             }
         }
-
-        return v;
+        return indexes;
     }
 
     public void write(IOAdapter<T> adapter, DataOutputStream dos) throws IOException {

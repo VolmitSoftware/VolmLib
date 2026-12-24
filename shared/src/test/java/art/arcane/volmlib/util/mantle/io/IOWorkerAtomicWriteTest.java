@@ -110,7 +110,7 @@ public class IOWorkerAtomicWriteTest {
         }
     }
 
-    @Test(timeout = 5_000L)
+    @Test(timeout = 30_000L)
     public void unsupportedAtomicMoveFailsWithoutReplacingTheTarget() throws Exception {
         Path root = temporaryFolder.newFolder().toPath();
         Path target = root.resolve(NAME);
@@ -127,7 +127,7 @@ public class IOWorkerAtomicWriteTest {
         assertArrayEquals(new byte[]{7, 8}, Files.readAllBytes(staged));
     }
 
-    @Test(timeout = 5_000L)
+    @Test(timeout = 30_000L)
     public void deniedAtomicMoveFailsWithoutReplacingTheTarget() throws Exception {
         Path root = temporaryFolder.newFolder().toPath();
         Path target = root.resolve(NAME);

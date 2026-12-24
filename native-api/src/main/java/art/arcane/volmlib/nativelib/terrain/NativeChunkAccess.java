@@ -24,6 +24,9 @@ public interface NativeChunkAccess {
 
     boolean releaseChunk(World world, int chunkX, int chunkZ);
 
+    /** Asks for the chunk at FULL status and no more: a ticking ticket would raise its neighbours too. */
+    NativeChunkRequest requestChunk(World world, int chunkX, int chunkZ);
+
     boolean pollChunkTask(World world);
 
     void flushChunkIO(World world);

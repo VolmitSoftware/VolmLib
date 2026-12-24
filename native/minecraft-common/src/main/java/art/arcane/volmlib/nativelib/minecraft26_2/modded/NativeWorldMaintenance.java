@@ -67,6 +67,8 @@ public final class NativeWorldMaintenance {
         ServerLevel level = (ServerLevel) world.nativeHandle();
         BlockPos position = position(point);
         BlockState state = level.getBlockState(position);
+        // Creates the container a new chunk still has pending. Left pending, removing the block would create it from air and fail.
+        level.getBlockEntity(position);
         level.setBlock(position, Blocks.AIR.defaultBlockState(), SILENT_FLAGS);
         level.setBlock(position, state, Block.UPDATE_ALL);
     }

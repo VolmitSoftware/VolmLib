@@ -11,19 +11,21 @@ import net.minecraft.world.level.dimension.DimensionType;
 import net.minecraft.world.level.storage.LevelResource;
 
 import java.io.File;
-import java.util.Comparator;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ForkJoinPool;
 import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.atomic.AtomicLong;
 
 public final class NativeModdedPregenRuntime implements NativePregenRuntime {
-    private static final TicketType<ChunkPos> PREGEN_TICKET = TicketType.create("volmlib_iris_pregen",
-            Comparator.comparingLong(ChunkPos::toLong));
+    private static final TicketType<Long> PREGEN_TICKET = TicketType.create("volmlib_iris_pregen", Long::compareTo);
+    private static final AtomicLong IDS = new AtomicLong();
     private static final ChunkLoad SUCCESS = new ChunkLoad(true, null);
     private final ServerLevel level;
     private final MinecraftServer server;
+    /** Goes with every ticket: a chunk keeps equal ones once, so the first release would end them for all. */
+    private final Long id = IDS.getAndIncrement();
 
     private NativeModdedPregenRuntime(ServerLevel level) {
         this.level = level;
@@ -61,14 +63,14 @@ public final class NativeModdedPregenRuntime implements NativePregenRuntime {
     public CompletableFuture<ChunkLoad> loadChunk(int x, int z) {
         ChunkPos position = new ChunkPos(x, z);
         CompletableFuture<?> loaded = CompletableFuture.supplyAsync(() -> {
-            level.getChunkSource().addRegionTicket(PREGEN_TICKET, position, 0, position);
+            level.getChunkSource().addRegionTicket(PREGEN_TICKET, position, 0, id);
             return level.getChunkSource().getChunkFutureMainThread(x, z, ChunkStatus.FULL, true);
         }, server).thenCompose(future -> future);
         return loaded.thenApply(NativeModdedPregenRuntime::result);
     }
 
     public void releaseChunk(int x, int z) {
-        server.execute(() -> level.getChunkSource().removeRegionTicket(PREGEN_TICKET, new ChunkPos(x, z), 0, new ChunkPos(x, z)));
+        server.execute(() -> level.getChunkSource().removeRegionTicket(PREGEN_TICKET, new ChunkPos(x, z), 0, id));
     }
 
     public String workerPoolDescription() {

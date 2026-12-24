@@ -303,7 +303,7 @@ public final class NativeImportedFeatureStage<D> {
         List<FeatureSorter.StepFeatureData> steps = table.steps();
         WorldgenRandom random = new WorldgenRandom(new XoroshiroRandomSource(RandomSupport.generateUniqueSeed()));
         long decorationSeed = random.setDecorationSeed(level.getSeed(), origin.getX(), origin.getZ());
-        NativeImportedFeaturePolicy.Placement placement = policy.placement();
+        NativeImportedFeaturePolicy.Placement placement = policy.placement(centerPos.x(), centerPos.z());
         Set<Holder<Biome>> chunkBiomes = chunkBiomes(level, sectionPos, table, placement);
         IntBinaryOperator surfaceFirstFreeY = placement.stacked()
                 ? placement.surfaceFirstFreeY()
@@ -328,7 +328,7 @@ public final class NativeImportedFeatureStage<D> {
         IllegalStateException placementFailure = null;
         try {
             for (int stepIndex = 0; stepIndex < steps.size(); stepIndex++) {
-                if (!table.control().shouldGenerateStepOrdinal(stepIndex)) {
+                if (!table.control().shouldGenerateStepOrdinal(stepIndex) || !placement.runsStep().test(stepIndex)) {
                     continue;
                 }
                 placeStep(placementLevel, table, steps.get(stepIndex), featureRegistry, chunkBiomes, owner,

@@ -18,11 +18,12 @@ import java.util.concurrent.ForkJoinPool;
 import java.util.concurrent.ThreadPoolExecutor;
 
 public final class NativeModdedPregenRuntime implements NativePregenRuntime {
-    private static final TicketType PREGEN_TICKET = new TicketType(TicketType.NO_TIMEOUT,
-            TicketType.FLAG_LOADING | TicketType.FLAG_KEEP_DIMENSION_ACTIVE);
     private static final ChunkLoad SUCCESS = new ChunkLoad(true, null);
     private final ServerLevel level;
     private final MinecraftServer server;
+    /** One type for each runtime: a chunk keeps one ticket of a type, so a shared one would end with its first release. */
+    private final TicketType ticket = new TicketType(TicketType.NO_TIMEOUT,
+            TicketType.FLAG_LOADING | TicketType.FLAG_KEEP_DIMENSION_ACTIVE);
 
     private NativeModdedPregenRuntime(ServerLevel level) {
         this.level = level;
@@ -60,13 +61,13 @@ public final class NativeModdedPregenRuntime implements NativePregenRuntime {
     public CompletableFuture<ChunkLoad> loadChunk(int x, int z) {
         ChunkPos position = new ChunkPos(x, z);
         CompletableFuture<?> loaded = CompletableFuture
-                .supplyAsync(() -> level.getChunkSource().addTicketAndLoadWithRadius(PREGEN_TICKET, position, 0), server)
+                .supplyAsync(() -> level.getChunkSource().addTicketAndLoadWithRadius(ticket, position, 0), server)
                 .thenCompose((CompletableFuture<?> inner) -> inner);
         return loaded.thenApply(NativeModdedPregenRuntime::result);
     }
 
     public void releaseChunk(int x, int z) {
-        server.execute(() -> level.getChunkSource().removeTicketWithRadius(PREGEN_TICKET, new ChunkPos(x, z), 0));
+        server.execute(() -> level.getChunkSource().removeTicketWithRadius(ticket, new ChunkPos(x, z), 0));
     }
 
     public String workerPoolDescription() {

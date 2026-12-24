@@ -1,13 +1,19 @@
 package art.arcane.volmlib.nativelib.v26_4_R1.terrain;
 
 import art.arcane.volmlib.nativelib.terrain.NativeChunkAccess;
+import art.arcane.volmlib.nativelib.terrain.NativeChunkRequest;
 import art.arcane.volmlib.util.scheduling.FoliaScheduler;
+import ca.spottedleaf.concurrentutil.util.Priority;
 import ca.spottedleaf.moonrise.patches.chunk_system.io.MoonriseRegionFileIO;
 import ca.spottedleaf.moonrise.patches.chunk_system.scheduling.ChunkHolderManager;
+import ca.spottedleaf.moonrise.patches.chunk_system.scheduling.ChunkTaskScheduler;
 import ca.spottedleaf.moonrise.patches.chunk_system.scheduling.NewChunkHolder;
 import ca.spottedleaf.moonrise.patches.chunk_system.ticket.ChunkSystemTicketType;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import net.minecraft.core.BlockPos;
@@ -80,12 +86,66 @@ public class NativeChunkAccessImpl implements NativeChunkAccess {
         return ticketManager(world).removeTicketAtLevel(RetainTicket.TYPE, x, z, ChunkHolderManager.MAX_TICKET_LEVEL, null);
     }
 
+    @Override
+    public NativeChunkRequest requestChunk(World world, int x, int z) {
+        ChunkRequest request = new ChunkRequest(((CraftWorld) world).getHandle().moonrise$getChunkTaskScheduler(), x, z);
+        request.start();
+        return request;
+    }
+
     private static ChunkHolderManager ticketManager(World world) {
         return ((CraftWorld) world).getHandle().moonrise$getChunkTaskScheduler().chunkHolderManager;
     }
 
     private static final class RetainTicket {
         private static final TicketType TYPE = ChunkSystemTicketType.create("volmlib:retain", null, TicketType.NO_TIMEOUT, TicketType.FLAG_LOADING);
+    }
+
+    private static final class ChunkRequest implements NativeChunkRequest {
+        private static final TicketType TYPE = ChunkSystemTicketType.create("volmlib:request", Long::compareTo,
+                TicketType.NO_TIMEOUT, TicketType.FLAG_LOADING);
+        private static final AtomicLong IDS = new AtomicLong();
+
+        private final ChunkTaskScheduler scheduler;
+        private final int x;
+        private final int z;
+        private final Long id = IDS.getAndIncrement();
+        private final CompletableFuture<Chunk> chunk = new CompletableFuture<>();
+        private final AtomicBoolean closed = new AtomicBoolean();
+
+        private ChunkRequest(ChunkTaskScheduler scheduler, int x, int z) {
+            this.scheduler = scheduler;
+            this.x = x;
+            this.z = z;
+        }
+
+        private void start() {
+            scheduler.chunkHolderManager.addTicketAtLevel(TYPE, x, z, ChunkHolderManager.FULL_LOADED_TICKET_LEVEL, id);
+            scheduler.scheduleChunkTask(x, z, this::load);
+        }
+
+        private void load() {
+            try {
+                // Paper answers with no chunk while the ticket is not processed yet.
+                scheduler.chunkHolderManager.processTicketUpdates();
+                scheduler.scheduleChunkLoad(x, z, ChunkStatus.FULL, false, Priority.NORMAL,
+                        loaded -> chunk.complete(loaded == null ? null : new CraftChunk((LevelChunk) loaded)));
+            } catch (Throwable failure) {
+                chunk.completeExceptionally(failure);
+            }
+        }
+
+        @Override
+        public CompletableFuture<Chunk> chunk() {
+            return chunk;
+        }
+
+        @Override
+        public void close() {
+            if (closed.compareAndSet(false, true)) {
+                scheduler.chunkHolderManager.removeTicketAtLevel(TYPE, x, z, ChunkHolderManager.FULL_LOADED_TICKET_LEVEL, id);
+            }
+        }
     }
 
     @Override
