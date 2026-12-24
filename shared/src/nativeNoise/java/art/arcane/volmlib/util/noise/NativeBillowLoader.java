@@ -3,7 +3,6 @@ package art.arcane.volmlib.util.noise;
 import art.arcane.volmlib.util.VolmLog;
 import art.arcane.volmlib.util.math.RNG;
 import art.arcane.volmlib.util.noise.FastNoiseDouble.FractalType;
-import art.arcane.volmlib.util.noise.FractalBillowSimplexNoise.NativeBackend;
 
 import java.lang.foreign.FunctionDescriptor;
 import java.lang.foreign.Linker;
@@ -14,20 +13,20 @@ public final class NativeBillowLoader {
     private NativeBillowLoader() {
     }
 
-    public static NativeBackend load() {
+    public static NativeBillow.Backend load() {
         NativeNoiseLibrary.Resolution library = NativeNoiseLibrary.shared();
         if (!library.available()) {
-            return new NativeBackend(null, "java-" + library.status());
+            return new NativeBillow.Backend(null, "java-" + library.status());
         }
         try {
             FunctionDescriptor descriptor = FunctionDescriptor.of(ValueLayout.JAVA_DOUBLE, ValueLayout.JAVA_LONG,
                     ValueLayout.JAVA_DOUBLE, ValueLayout.JAVA_DOUBLE, ValueLayout.JAVA_INT, ValueLayout.JAVA_DOUBLE);
             MethodHandle sample = Linker.nativeLinker().downcallHandle(library.lookup().find("volmlib_billow2d_v1").orElseThrow(), descriptor);
             validate(sample);
-            return new NativeBackend(sample, "native");
+            return new NativeBillow.Backend(sample, "native");
         } catch (RuntimeException | LinkageError failure) {
             VolmLog.warning("Noise", "Native billow initialization failed; using Java", failure);
-            return new NativeBackend(null, "java-initialization-failed");
+            return new NativeBillow.Backend(null, "java-initialization-failed");
         }
     }
 

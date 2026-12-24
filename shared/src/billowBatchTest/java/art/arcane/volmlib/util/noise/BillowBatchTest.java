@@ -31,7 +31,7 @@ public class BillowBatchTest {
         if (!Boolean.getBoolean("volmlib.test.scalarBillowCoexistence")) {
             return;
         }
-        assertEquals("native", FractalBillowSimplexNoise.nativeBackendStatus());
+        assertEquals("native", NativeBillow.status());
         FractalBillowSimplexNoise scalar = new FractalBillowSimplexNoise(1337L);
         scalar.setOctaves(8);
         double[] xyz = coordinates(256);

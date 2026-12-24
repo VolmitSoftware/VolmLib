@@ -1,7 +1,5 @@
 package art.arcane.volmlib.util.noise;
 
-import java.lang.invoke.MethodHandles;
-import java.lang.invoke.VarHandle;
 import java.lang.ref.SoftReference;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicReferenceArray;
@@ -13,7 +11,7 @@ import java.util.function.Supplier;
  * Idle instances are held softly and reclaimed under heap pressure. A thread retries the slot it leased last, so it
  * usually gets the same instance and keeps what that instance memoized.
  */
-final class ScratchPool<T extends ScratchPool.Lease> {
+final class ScratchPool<T extends ScratchLease> {
     private final Supplier<T> factory;
     private final ThreadLocal<int[]> homes = ThreadLocal.withInitial(() -> new int[1]);
     private volatile AtomicReferenceArray<SoftReference<T>> slots = new AtomicReferenceArray<>(0);
@@ -74,27 +72,5 @@ final class ScratchPool<T extends ScratchPool.Lease> {
         created.tryLease();
         table.set(index, new SoftReference<>(created));
         return created;
-    }
-
-    abstract static class Lease {
-        private static final VarHandle LEASED;
-
-        static {
-            try {
-                LEASED = MethodHandles.lookup().findVarHandle(Lease.class, "leased", int.class);
-            } catch (ReflectiveOperationException failure) {
-                throw new ExceptionInInitializerError(failure);
-            }
-        }
-
-        private volatile int leased;
-
-        final boolean tryLease() {
-            return leased == 0 && LEASED.compareAndSet(this, 0, 1);
-        }
-
-        final void release() {
-            LEASED.setRelease(this, 0);
-        }
     }
 }

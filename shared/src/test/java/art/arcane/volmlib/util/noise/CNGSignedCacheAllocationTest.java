@@ -14,9 +14,9 @@ import static org.junit.Assert.assertSame;
 public class CNGSignedCacheAllocationTest {
     @Test
     public void firstTwoDimensionalSampleAllocatesOnlyItsRootTable() throws Exception {
-        List<ScratchPool.Lease> others = new ArrayList<>();
+        List<ScratchLease> others = new ArrayList<>();
         try {
-            ScratchPool.Lease caches = soleIdleCaches(others);
+            ScratchLease caches = soleIdleCaches(others);
             CNG graph = CNG.signatureDouble(new RNG(17L));
             graph.noiseFastSigned2D(-37.25D, 91.75D);
             assertNotNull(field(caches, "owners2D"));
@@ -33,15 +33,15 @@ public class CNGSignedCacheAllocationTest {
             assertNotNull(field(caches, "entries3D"));
             assertSame(first, field(caches, "entries2D"));
         } finally {
-            others.forEach(ScratchPool.Lease::release);
+            others.forEach(ScratchLease::release);
         }
     }
 
     @Test
     public void threeDimensionalFracturesUseSmallTwoDimensionalMemoWithoutRootTable() throws Exception {
-        List<ScratchPool.Lease> others = new ArrayList<>();
+        List<ScratchLease> others = new ArrayList<>();
         try {
-            ScratchPool.Lease caches = soleIdleCaches(others);
+            ScratchLease caches = soleIdleCaches(others);
             CNG graph = CNG.signatureDouble(new RNG(31L));
             graph.noiseFastSigned3D(-37.25D, -192.5D, 91.75D);
             assertNotNull(field(caches, "owners3D"));
@@ -54,16 +54,16 @@ public class CNGSignedCacheAllocationTest {
             assertNotNull(field(caches, "entries2D"));
             assertSame(first, field(caches, "entries3D"));
         } finally {
-            others.forEach(ScratchPool.Lease::release);
+            others.forEach(ScratchLease::release);
         }
     }
 
-    private static ScratchPool.Lease soleIdleCaches(List<ScratchPool.Lease> others) throws Exception {
+    private static ScratchLease soleIdleCaches(List<ScratchLease> others) throws Exception {
         Field poolField = CNG.class.getDeclaredField("SIGNED_CACHES");
         poolField.setAccessible(true);
         ScratchPool<?> pool = (ScratchPool<?>) poolField.get(null);
         while (true) {
-            ScratchPool.Lease caches = pool.acquire();
+            ScratchLease caches = pool.acquire();
             if (field(caches, "entries2D") == null && field(caches, "entries3D") == null) {
                 caches.release();
                 return caches;

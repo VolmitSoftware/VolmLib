@@ -18,6 +18,7 @@
 
 package art.arcane.volmlib.util.cache;
 
+import java.util.Collections;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Level;
@@ -29,7 +30,7 @@ import java.util.function.Supplier;
 public class AtomicCache<T> {
     private static final Object NULL_VALUE = new Object();
     private static final Logger LOG = Logger.getLogger(AtomicCache.class.getName());
-    private static final Set<String> REPORTED_FAILURES = ConcurrentHashMap.newKeySet();
+    private static final Set<String> REPORTED_FAILURES = Collections.newSetFromMap(new ConcurrentHashMap<>());
     private transient final Object initLock = new Object();
     private transient final boolean nullSupport;
     private transient volatile Object value;

@@ -26,10 +26,12 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.Iterator;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 
 public class KSet<T> extends AbstractSet<T> implements Serializable {
     private static final long serialVersionUID = 1L;
-    private final ConcurrentHashMap<T, Boolean> map;
+    // Not ConcurrentHashMap: its keySet() has a return type that TeaVM lacks.
+    private final ConcurrentMap<T, Boolean> map;
 
     public KSet() {
         map = new ConcurrentHashMap<>();

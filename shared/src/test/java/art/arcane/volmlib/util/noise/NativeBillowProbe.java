@@ -7,8 +7,8 @@ public final class NativeBillowProbe {
     public static void main(String[] arguments) {
         String expectedBackend = arguments[0];
         boolean diagnostics = Boolean.parseBoolean(arguments[1]);
-        if (!FractalBillowSimplexNoise.nativeBackendStatus().equals(expectedBackend)) {
-            throw new AssertionError("Expected " + expectedBackend + " got " + FractalBillowSimplexNoise.nativeBackendStatus());
+        if (!NativeBillow.status().equals(expectedBackend)) {
+            throw new AssertionError("Expected " + expectedBackend + " got " + NativeBillow.status());
         }
         System.setProperty("volmlib.noise.nativeBillow", Boolean.toString(!Boolean.getBoolean("volmlib.noise.nativeBillow")));
         System.setProperty("volmlib.native.library", "changed-after-initialization");
@@ -41,7 +41,7 @@ public final class NativeBillowProbe {
                 }
             }
         }
-        long nativeSamples = FractalBillowSimplexNoise.nativeSampleCount();
+        long nativeSamples = NativeBillow.sampleCount();
         if (expectedBackend.equals("native") && diagnostics && nativeSamples == 0L) {
             throw new AssertionError("No native samples");
         }

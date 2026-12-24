@@ -35,13 +35,7 @@ import lombok.Setter;
 import lombok.ToString;
 import art.arcane.volmlib.util.VolmLog;
 
-import java.io.DataOutputStream;
-import java.io.File;
-import java.io.FileOutputStream;
-import java.io.IOException;
 import java.lang.ref.WeakReference;
-import java.nio.file.Files;
-import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.Iterator;
@@ -337,65 +331,21 @@ public class CNG {
         }, 1D, 1);
     }
 
-    public CNG cached(int size, String key, File cacheFolder) {
-        return cached(size, key, cacheFolder, false);
-    }
-
-    public CNG cached(int size, String key, File cacheFolder, boolean quiet) {
+    /** Bakes the size by size square at the origin into memory; {@link NoiseCacheFile} keeps it on disk as well. */
+    public CNG cached(int size) {
         if (size <= 0) {
             return this;
         }
 
         markFastPathStateDirty();
-
-        File f = new File(new File(cacheFolder, ".cache"), key + ".cnm");
-        FloatCache fbc;
-        boolean cached = false;
-        if (f.exists()) {
-            try {
-                fbc = new FloatCache(f);
-                cached = true;
-            } catch (IOException e) {
-                fbc = new FloatCache(size, size);
-            }
-        } else {
-            fbc = new FloatCache(size, size);
-        }
-
-        if (!cached) {
-            for (int i = 0; i < size; i++) {
-                for (int j = 0; j < size; j++) {
-                    fbc.set(i, j, (float) noise(i, j));
-                }
-            }
-
-            // Write to a unique temp name (excluded from the *.cnm stale-entry pruner) and
-            // move atomically: a throw mid-write must never leak the descriptor or leave a
-            // truncated .cnm that the read path would pick up by existence alone. The name is
-            // per-writer unique so two engines caching the same style key cannot interleave
-            // into one temp file.
-            File tmp = new File(f.getParentFile(), f.getName() + "." + Long.toUnsignedString(System.nanoTime(), 36)
-                    + "-" + Long.toUnsignedString(Thread.currentThread().getId(), 36) + ".tmp");
-            try {
-                f.getParentFile().mkdirs();
-                try (DataOutputStream dos = new DataOutputStream(new FileOutputStream(tmp))) {
-                    fbc.writeCache(dos);
-                }
-                Files.move(tmp.toPath(), f.toPath(),
-                        StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-                if (!quiet) {
-                    VolmLog.info("Noise", "Saved Noise Cache " + f.getName());
-                }
-            } catch (IOException e) {
-                try {
-                    Files.deleteIfExists(tmp.toPath());
-                } catch (IOException ignored) {
-                }
-                throw new RuntimeException(e);
+        FloatCache baked = new FloatCache(size, size);
+        for (int i = 0; i < size; i++) {
+            for (int j = 0; j < size; j++) {
+                baked.set(i, j, (float) noise(i, j));
             }
         }
 
-        setCache(fbc);
+        setCache(baked);
         return this;
     }
 
@@ -1207,7 +1157,7 @@ public class CNG {
      * Fracture levels below a root repeat only the rotated coordinates of that one sample, so they use a small memo
      * that lives for one root call and stays in L1.
      */
-    private static final class SignedCaches extends ScratchPool.Lease {
+    private static final class SignedCaches extends ScratchLease {
         private Object[] owners2D;
         private long[] entries2D;
         private Object[] owners3D;

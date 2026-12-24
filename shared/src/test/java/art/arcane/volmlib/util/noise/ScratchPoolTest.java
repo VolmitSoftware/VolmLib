@@ -120,7 +120,7 @@ public class ScratchPoolTest {
         }
     }
 
-    static final class Item extends ScratchPool.Lease {
+    static final class Item extends ScratchLease {
         Item(AtomicInteger created) {
             created.incrementAndGet();
         }

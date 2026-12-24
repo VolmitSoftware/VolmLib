@@ -126,7 +126,7 @@ public class CNGDimensionDispatchTest {
     public void zoomInvalidatesBakedAndSignedSamples() {
         CoordinateNoise source = new CoordinateNoise();
         CNG noise = new CNG(new RNG(31L), source, 1D, 1);
-        noise.cached(4, "zoom", temporaryFolder.getRoot(), true);
+        NoiseCacheFile.cached(noise, 4, "zoom", temporaryFolder.getRoot(), true);
         noise.noiseFastSigned2D(2D, 2D);
         noise.zoom(2D);
         assertEquals(source.noise(1D, 1D), noise.noise(2D, 2D), EPSILON);
@@ -141,7 +141,7 @@ public class CNGDimensionDispatchTest {
         CoordinateNoise source = new CoordinateNoise();
         CNG noise = new CNG(new RNG(15L), source, 1D, 1);
         noise.noiseFastSigned2D(1D, 2D);
-        noise.cached(4, "dimensions", temporaryFolder.getRoot(), true);
+        NoiseCacheFile.cached(noise, 4, "dimensions", temporaryFolder.getRoot(), true);
         double cached = (float) source.noise(1D, 2D);
 
         assertEquals(cached, noise.noise(1D, 2D), 0D);
@@ -161,7 +161,7 @@ public class CNGDimensionDispatchTest {
     public void cachedNoiseDoesNotMirrorOrRepeatOutsideItsBakedArea() {
         CNG uncached = new CNG(new RNG(15L), new CoordinateNoise(), 1D, 1);
         CNG cached = new CNG(new RNG(15L), new CoordinateNoise(), 1D, 1);
-        cached.cached(4, "bounded-dimensions", temporaryFolder.getRoot(), true);
+        NoiseCacheFile.cached(cached, 4, "bounded-dimensions", temporaryFolder.getRoot(), true);
         double[] coordinates = {-8D, -4D, -1D, -0.25D, 0D, 0.25D, 3D, 3.75D, 4D, 4.25D, 8D, 29_999_999D};
 
         for (double x : coordinates) {
