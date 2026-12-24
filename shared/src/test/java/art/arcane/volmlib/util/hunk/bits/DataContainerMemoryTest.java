@@ -101,24 +101,22 @@ public class DataContainerMemoryTest {
     }
 
     @Test
-    public void presentCopiesMatchScalarReadsAndLeaveAbsentPositionsUntouched() throws Exception {
-        Integer untouched = -7;
+    public void presentIdsMatchScalarReadsAndLeaveAbsentPositionsUntouched() throws Exception {
+        byte untouched = 0;
         for (int cardinality : new int[]{0, 1, 3, 15, 16, 17, 40, 300}) {
             for (int length : new int[]{4096, 4093, 512}) {
                 DataContainer<Integer> container = new DataContainer<>(INTEGERS, length);
                 for (int pass = 0; pass < 3; pass++) {
-                    Integer[] copied = new Integer[length + 3];
-                    Arrays.fill(copied, untouched);
-                    int written = container.copyPresent(copied);
-                    int present = 0;
-                    for (int position = 0; position < length; position++) {
-                        Integer expected = container.get(position);
-                        present += expected == null ? 0 : 1;
-                        assertEquals("cardinality=" + cardinality + " length=" + length + " pass=" + pass
-                                + " position=" + position, expected == null ? untouched : expected, copied[position]);
+                    byte[] ids = new byte[length + 3];
+                    Object[] values = container.copyPresentIds(ids);
+                    if (values == null) {
+                        assertEquals(300, cardinality);
                     }
-                    assertEquals(untouched, copied[length]);
-                    assertEquals(present, written);
+                    for (int position = 0; position < length && values != null; position++) {
+                        assertEquals("cardinality=" + cardinality + " length=" + length + " pass=" + pass
+                                + " position=" + position, container.get(position), values[ids[position] & 0xFF]);
+                    }
+                    assertEquals(untouched, ids[length]);
                     for (int position = 0; position < length && cardinality > 0; position++) {
                         boolean aligned = (position & 0x333) == 0;
                         if (pass == 0 ? aligned : position % (pass + 2) == 0) {
@@ -130,14 +128,33 @@ public class DataContainerMemoryTest {
                 }
                 DataContainer<Integer> loaded = new DataContainer<>(
                         new DataInputStream(new ByteArrayInputStream(container.write())), INTEGERS);
-                Integer[] reloaded = new Integer[length];
-                loaded.copyPresent(reloaded);
-                for (int position = 0; position < length; position++) {
-                    assertEquals(container.get(position), reloaded[position]);
+                byte[] reloaded = new byte[length];
+                Object[] values = loaded.copyPresentIds(reloaded);
+                assertTrue(values != null || cardinality == 300);
+                for (int position = 0; position < length && values != null; position++) {
+                    assertEquals(container.get(position), values[reloaded[position] & 0xFF]);
                 }
             }
         }
-        assertThrows(IllegalArgumentException.class, () -> new DataContainer<>(INTEGERS, 4096).copyPresent(new Integer[4095]));
+        assertThrows(IllegalArgumentException.class, () -> new DataContainer<>(INTEGERS, 4096).copyPresentIds(new byte[4095]));
+    }
+
+    @Test
+    public void presentIdsAreRefusedOnceTheyDoNotFitAByte() {
+        DataContainer<Integer> container = new DataContainer<>(INTEGERS, 4096);
+        for (int position = 0; position < 255; position++) {
+            container.set(position, 1000 + position);
+        }
+        byte[] ids = new byte[4096];
+        Object[] values = container.copyPresentIds(ids);
+        for (int position = 0; position < 4096; position++) {
+            assertEquals(container.get(position), values[ids[position] & 0xFF]);
+        }
+
+        container.set(255, 1255);
+        byte[] untouched = new byte[4096];
+        assertNull(container.copyPresentIds(untouched));
+        assertArrayEquals(new byte[4096], untouched);
     }
 
     @Test

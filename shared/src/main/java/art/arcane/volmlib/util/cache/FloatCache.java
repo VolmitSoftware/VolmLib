@@ -31,7 +31,15 @@ public class FloatCache implements ArrayCache<Float> {
 
 
     public FloatCache(File file) throws IOException {
-        this(new DataInputStream(new FileInputStream(file)));
+        // An open file cannot be replaced on Windows, so a damaged one is closed too.
+        try (DataInputStream in = new DataInputStream(new BufferedInputStream(new FileInputStream(file)))) {
+            width = in.readInt();
+            height = in.readInt();
+            cache = new float[width * height];
+            for (int i = 0; i < cache.length; i++) {
+                cache[i] = in.readFloat();
+            }
+        }
     }
 
     public FloatCache(DataInputStream din) throws IOException {

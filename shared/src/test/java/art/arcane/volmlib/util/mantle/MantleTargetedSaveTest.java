@@ -77,6 +77,22 @@ public class MantleTargetedSaveTest {
     }
 
     @Test
+    public void aPlateIsLastUsedWhenItWasReadUntilItIsSaved() throws Exception {
+        try (TestRuntime runtime = new TestRuntime(temporaryFolder.newFolder("last-used"))) {
+            long region = Mantle.key(-1, 0);
+            assertEquals(Long.MAX_VALUE, runtime.mantle.lastUsed(region));
+
+            long before = System.currentTimeMillis();
+            runtime.mantle.getChunk(-1, 2);
+            long used = runtime.mantle.lastUsed(region);
+            assertTrue(used >= before && used <= System.currentTimeMillis());
+
+            assertEquals(Set.of(), runtime.mantle.saveIdleTectonicPlates(List.of(region)));
+            assertEquals(Long.MAX_VALUE, runtime.mantle.lastUsed(region));
+        }
+    }
+
+    @Test
     public void residentLookupsFollowLoadsAndUnloadsAcrossSharedSlots() throws Exception {
         try (TestRuntime runtime = new TestRuntime(temporaryFolder.newFolder("resident-lookups"))) {
             int[][] regions = {{0, 0}, {32, 0}, {0, -32}, {1, 1}, {-1, 5}};

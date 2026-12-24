@@ -372,13 +372,12 @@ public class DataContainer<T> {
     }
 
     /**
-     * Writes the value of every present position into {@code destination} and leaves absent positions
-     * untouched, with one palette resolution per id, one read per packed word and empty words skipped.
+     * Writes the palette id of every present position into {@code destination} and leaves absent positions
+     * untouched, with one read per packed word and empty words skipped.
      *
-     * @return the number of positions written
+     * @return the value of each id, null for the absent id 0; or null, with nothing written, when the ids do not fit a byte
      */
-    @SuppressWarnings("unchecked")
-    public int copyPresent(T[] destination) {
+    public Object[] copyPresentIds(byte[] destination) {
         if (destination.length < length) {
             throw new IllegalArgumentException("Destination holds " + destination.length + " of " + length + " positions");
         }
@@ -386,6 +385,9 @@ public class DataContainer<T> {
         try {
             DataBits localData = data;
             Palette<T> localPalette = palette;
+            if (localPalette.size() > 0xFF) {
+                return null;
+            }
             Object[] values = new Object[localPalette.size() + 1];
             for (int id = 1; id < values.length; id++) {
                 values[id] = localPalette.get(id);
@@ -396,7 +398,6 @@ public class DataContainer<T> {
             int size = localData.getSize();
             boolean compact = size != length;
             AtomicLongArray words = localData.getRaw();
-            int written = 0;
             for (int word = 0; word < words.length(); word++) {
                 long packed = words.get(word);
                 int position = word * valuesPerLong;
@@ -404,14 +405,13 @@ public class DataContainer<T> {
                 while (packed != 0L && position < end) {
                     int id = (int) (packed & mask);
                     if (id > 0 && id < values.length) {
-                        destination[compact ? expandedPosition(position) : position] = (T) values[id];
-                        written++;
+                        destination[compact ? expandedPosition(position) : position] = (byte) id;
                     }
                     packed >>>= bits;
                     position++;
                 }
             }
-            return written;
+            return values;
         } finally {
             read.unlock();
         }

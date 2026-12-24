@@ -673,6 +673,14 @@ public abstract class Mantle<P extends TectonicPlate<C>, C extends MantleChunk<?
         return Set.copyOf(deferred);
     }
 
+    /**
+     * When a loaded plate was last used, in milliseconds since the epoch; {@link Long#MAX_VALUE} for one that is not loaded.
+     */
+    public long lastUsed(long region) {
+        Long used = lastUse.get(region);
+        return used == null ? Long.MAX_VALUE : used;
+    }
+
     public synchronized boolean saveOldestIdleTectonicPlate() {
         ensureOpen();
         long cutoff = nowMillis() - USE_STAMP_INTERVAL_MILLIS;
