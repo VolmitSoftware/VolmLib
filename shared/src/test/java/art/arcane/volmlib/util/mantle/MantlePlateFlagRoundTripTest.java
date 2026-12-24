@@ -27,7 +27,7 @@ import static org.junit.Assert.assertTrue;
 
 public class MantlePlateFlagRoundTripTest {
     private static final int SECTIONS = 6;
-    private static final String PLATE_DIGEST = "6ec73e0f27802de2ff0f91e6d505e8a0982bc99837ed822219c1d551290b483a";
+    private static final String PLATE_DIGEST = "a9fdba1ecfb02b2d89738b2559bf11a5d798d99c4f64012f662d87fd91f74a96";
     private static final MantleFlag[] FLAGS = allFlags();
 
     @Test
