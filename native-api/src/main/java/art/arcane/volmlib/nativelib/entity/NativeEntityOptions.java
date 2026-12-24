@@ -5,6 +5,7 @@ public interface NativeEntityOptions {
     boolean isGlowing();
     boolean isGravity();
     boolean isInvulnerable();
+    boolean isFireproof();
     boolean isSilent();
     boolean isAi();
     boolean isAware();
