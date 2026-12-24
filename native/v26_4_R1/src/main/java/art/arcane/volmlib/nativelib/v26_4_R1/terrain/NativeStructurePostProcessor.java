@@ -27,10 +27,13 @@ public final class NativeStructurePostProcessor {
         NativeStructureVerticalPlacer.ensureMonumentSeaLevelAlignment(start, structureId, decision.yShift(),
                 generator.getSeaLevel(), area.minY(), area.maxY() + 1);
         start.placeInChunk(world, structureManager, generator, random, area, chunkPos);
+        boolean underground = NativeStructureVegetationClearer.isUndergroundStep(start.getStructure().step());
         if (stilt != null) {
             NativeStructureFoundationBuilder.placeStilts(world, area, structureId, start, stilt,
-                    paletteBlockResolver, surfaceHeight,
-                    !NativeStructureVegetationClearer.isUndergroundStep(start.getStructure().step()));
+                    paletteBlockResolver, surfaceHeight, !underground);
+        }
+        if (underground) {
+            NativeStructureDecorationClearer.clearLooseDecorations(world, area, start.getPieces());
         }
     }
 
