@@ -26,7 +26,7 @@ public final class JdkClassLibrary {
         String runtime = System.getProperty("java.runtime.version", System.getProperty("java.version"))
                 .replaceAll("[^A-Za-z0-9.]", "_");
         Path target = cacheDirectory.toPath().resolve("jdk-" + runtime + ".jar");
-        if (Files.isRegularFile(target) && Files.size(target) > 0) {
+        if (isExported(target)) {
             return target.toFile();
         }
         Files.createDirectories(target.getParent());
@@ -36,9 +36,16 @@ public final class JdkClassLibrary {
             Files.move(temporary, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
         } catch (IOException | RuntimeException failure) {
             Files.deleteIfExists(temporary);
-            throw failure;
+            // Windows refuses to replace a jar that another build exported meanwhile and already reads.
+            if (!isExported(target)) {
+                throw failure;
+            }
         }
         return target.toFile();
+    }
+
+    private static boolean isExported(Path target) throws IOException {
+        return Files.isRegularFile(target) && Files.size(target) > 0;
     }
 
     private static void write(Path destination) throws IOException {
