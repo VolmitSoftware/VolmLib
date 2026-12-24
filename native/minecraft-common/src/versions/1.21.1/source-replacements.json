@@ -721,6 +721,38 @@
         "pattern": "listElement\\.getElements\\(\\)",
         "replacement": "listElement.elements"
       }
+    ],
+    "modded/art/arcane/volmlib/nativelib/minecraft26_2/modded/NativeBoat.java": [
+      {
+        "pattern": "net\\.minecraft\\.world\\.entity\\.vehicle\\.boat\\.AbstractBoat",
+        "replacement": "net.minecraft.world.entity.vehicle.Boat"
+      },
+      {
+        "pattern": "\\bAbstractBoat\\b",
+        "replacement": "Boat"
+      },
+      {
+        "pattern": "player\\.getLastClientInput\\(\\)\\.forward\\(\\)",
+        "replacement": "(player.zza > 0)"
+      },
+      {
+        "pattern": "player\\.getLastClientInput\\(\\)\\.backward\\(\\)",
+        "replacement": "(player.zza < 0)"
+      },
+      {
+        "pattern": "player\\.getLastClientInput\\(\\)\\.jump\\(\\)",
+        "replacement": "player.jumping"
+      }
+    ],
+    "modded/art/arcane/volmlib/nativelib/minecraft26_2/modded/mixin/BoatStateAccess.java": [
+      {
+        "pattern": "net\\.minecraft\\.world\\.entity\\.vehicle\\.boat\\.AbstractBoat",
+        "replacement": "net.minecraft.world.entity.vehicle.Boat"
+      },
+      {
+        "pattern": "\\bAbstractBoat\\b",
+        "replacement": "Boat"
+      }
     ]
   }
 }

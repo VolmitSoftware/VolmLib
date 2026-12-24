@@ -9,6 +9,7 @@
     "RegistryClientNamesMixin",
     "EntityPersistenceMixin",
     "MobAwarenessMixin",
+    "BoatStateAccess",
     "StructureTemplatePaletteConcurrencyMixin",
     "WorldGenerationWriteGuardMixin",
     "ChunkMapTerrainReceiptAccess",
