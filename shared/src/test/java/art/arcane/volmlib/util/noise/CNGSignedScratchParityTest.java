@@ -21,15 +21,15 @@ public class CNGSignedScratchParityTest {
     private static final int CONFIGS = 7;
     private static final int COORDINATES = 384;
     private static final int WORKERS = 64;
-    private static final long[] PRE_POOL_DIGESTS_2D = {626728838951857371L, 5873474924406346530L,
-            5746662888548477007L, 8601213722157936033L, 8808072228752582427L, -4130706164206396252L,
-            8405545544929561625L};
-    private static final long[] PRE_POOL_DIGESTS_3D = {-1622578013902076545L, -1432062251932631776L,
-            5737301774568705025L, 7169426965207692649L, 5154151918780902304L, -7504659164612310303L,
-            8145138344869730847L};
+    private static final long[] DIGESTS_2D = {-3417175638299397212L, -4658933908867944448L,
+            -4517482297874684500L, 719244811956255786L, -2445045839758529774L,
+            2423541605977350577L, 276922482997763389L};
+    private static final long[] DIGESTS_3D = {5289372697202074397L, 516318240549221152L,
+            -7653857045838700570L, 333597776620895807L, -417085948734823542L,
+            8446418296979716728L, -3487423813780187960L};
 
     @Test
-    public void serialSamplesMatchPrePoolDigests() {
+    public void serialSamplesMatchPinnedDigests() {
         long[] digests2D = new long[CONFIGS];
         long[] digests3D = new long[CONFIGS];
         for (int config = 0; config < CONFIGS; config++) {
@@ -48,8 +48,8 @@ public class CNGSignedScratchParityTest {
             digests3D[config] = digest3D;
         }
         String report = "2D=" + Arrays.toString(digests2D) + " 3D=" + Arrays.toString(digests3D);
-        assertArrayEquals(report, PRE_POOL_DIGESTS_2D, digests2D);
-        assertArrayEquals(report, PRE_POOL_DIGESTS_3D, digests3D);
+        assertArrayEquals(report, DIGESTS_2D, digests2D);
+        assertArrayEquals(report, DIGESTS_3D, digests3D);
     }
 
     @Test(timeout = 120000L)
@@ -109,7 +109,7 @@ public class CNGSignedScratchParityTest {
         RNG rng = new RNG(seed);
         return switch (config) {
             case 0 -> new CNG(rng, new SimplexNoise(seed), 1D, 1).scale(0.031D);
-            case 1 -> CNG.signatureDouble(rng);
+            case 1 -> new CNG(rng.nextParallelRNG(133), NoiseType.SIMPLEX, 1D, 1).fractureWith(CNG.signature(rng.nextParallelRNG(4956)), 93);
             case 2 -> chain(seed, false, 4);
             case 3 -> chain(seed, true, 3);
             case 4 -> chain(seed, false, 2).scale(0.07D);

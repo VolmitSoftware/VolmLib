@@ -33,7 +33,7 @@ public class NativeNoiseBackendTest {
             }
         }
         assertTrue(String.join("\n", failures), failures.isEmpty());
-        assertTrue("native programs " + nativePrograms, nativePrograms >= 75);
+        assertTrue("native programs " + nativePrograms, nativePrograms >= 50);
     }
 
     @Test

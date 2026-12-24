@@ -24,7 +24,11 @@ public class FractalFBMSimplexNoise implements NoiseGenerator, OctaveNoise {
     private final FastNoiseDouble n;
 
     public FractalFBMSimplexNoise(long seed) {
-        this.n = new FastNoiseDouble(new RNG(seed).lmax());
+        this(new FastNoiseDouble(new RNG(seed).lmax()));
+    }
+
+    FractalFBMSimplexNoise(FastNoiseDouble noise) {
+        this.n = noise;
         n.setFractalOctaves(1);
         n.setFractalType(FractalType.FBM);
     }

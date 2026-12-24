@@ -25,12 +25,12 @@ public final class KaleidoscopeNoise extends PatternNoise {
         int wedges = 4 + (int) (hash & 3L);
         double phase = (hash >>> 11) * 0x1.0p-53D * TAU;
         double sector = TAU / wedges;
-        double angle = Math.atan2(dz, dx) + phase + y * 0.35D;
+        double angle = Waves.angle(dz, dx) + phase + y * 0.35D;
         angle = Math.abs(angle - Math.floor(angle / sector + 0.5D) * sector);
         double radius = Math.sqrt(radiusSquared);
-        double u = radius * Math.cos(angle);
-        double v = radius * Math.sin(angle);
-        double motif = 0.5D + 0.5D * Math.cos(16D * u + 2.5D * Math.cos(18D * v + phase + y));
+        double u = radius * Waves.cos(angle);
+        double v = radius * Waves.sin(angle);
+        double motif = 0.5D + 0.5D * Waves.cos(16D * u + 2.5D * Waves.cos(18D * v + phase + y));
         double envelope = 1D - radiusSquared * 4D;
         return motif * envelope * envelope;
     }

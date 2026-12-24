@@ -4,7 +4,6 @@ import art.arcane.volmlib.util.math.RNG;
 import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertTrue;
 
 public class ClassicNoiseQualityTest {
@@ -25,30 +24,19 @@ public class ClassicNoiseQualityTest {
                         floats.GetCubic((float) sampleX, (float) sampleZ), 0F);
             }
         }
-        CubicNoise first = new CubicNoise(SEED);
-        CubicNoise second = new CubicNoise(SEED + 1);
-        assertNotEquals(first.noise(37.219D), second.noise(37.219D), 1E-8D);
-        assertNotEquals(first.noise(37.219D, -91.713D), second.noise(37.219D, -91.713D), 1E-8D);
     }
 
     @Test
     public void perlinDefaultsToQuinticSmoothing() {
         FastNoiseDouble source = new FastNoiseDouble(new RNG(SEED).lmax());
         source.setLongerp(FastNoiseDouble.Longerp.Qulongic);
-        source.setFractalType(FastNoiseDouble.FractalType.Billow);
-        source.setFractalOctaves(1);
         PerlinNoise perlin = new PerlinNoise(SEED);
-        FractalBillowPerlinNoise billow = new FractalBillowPerlinNoise(SEED);
         for (int x = -240; x <= 240; x += 17) {
             double sampleX = x + 0.37D;
             double sampleZ = x * 0.91D - 8.143D;
             assertEquals(source.GetPerlin(sampleX, sampleZ), perlin.noiseSigned(sampleX, sampleZ), 0D);
-            assertEquals(source.GetPerlinFractal(sampleX, sampleZ) / 2D + 0.5D,
-                    billow.noise(sampleX, sampleZ), 0D);
             assertEquals(source.GetPerlin(sampleX, 63.21D, sampleZ),
                     perlin.noiseSigned(sampleX, 63.21D, sampleZ), 0D);
-            assertEquals(source.GetPerlinFractal(sampleX, 63.21D, sampleZ) / 2D + 0.5D,
-                    billow.noise(sampleX, 63.21D, sampleZ), 0D);
         }
     }
 
@@ -93,7 +81,6 @@ public class ClassicNoiseQualityTest {
     @Test
     public void classicAndCellularFamiliesRemainBoundedAtWorldEdges() {
         NoiseGenerator[] generators = {
-                new CubicNoise(SEED), new FractalCubicNoise(SEED), new FractalBillowPerlinNoise(SEED),
                 new FractalBillowSimplexNoise(SEED), new FractalFBMSimplexNoise(SEED),
                 new FractalRigidMultiSimplexNoise(SEED), new GlobNoise(SEED), new CellHeightNoise(SEED),
                 new VascularNoise(SEED), new CellularNoise(SEED)
@@ -161,8 +148,7 @@ public class ClassicNoiseQualityTest {
     @Test
     public void fractalConstructorsStartAtOneOctave() {
         NoiseGenerator[] generators = {
-                new FractalCubicNoise(SEED), new FractalFBMSimplexNoise(SEED),
-                new FractalBillowPerlinNoise(SEED), new FractalBillowSimplexNoise(SEED),
+                new FractalFBMSimplexNoise(SEED), new FractalBillowSimplexNoise(SEED),
                 new FractalRigidMultiSimplexNoise(SEED)
         };
         for (NoiseGenerator generator : generators) {

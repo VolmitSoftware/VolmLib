@@ -37,7 +37,7 @@ public class NoiseProgramParityTest {
 
     @Test
     public void concurrentSamplingMatchesTheGraph() throws InterruptedException, ExecutionException {
-        CNG cng = ProgramShapes.style(CNG.signatureDouble(new RNG(91L), NoiseType.CELLULAR), NoiseType.CELLULAR, 0.6D);
+        CNG cng = ProgramShapes.style(CNG.signature(new RNG(91L), NoiseType.CELLULAR), NoiseType.CELLULAR, 0.6D);
         NoiseProgram planar = NoiseProgram.compile2D(cng);
         NoiseProgram volume = NoiseProgram.compileSigned3D(cng);
         int threads = 6;
@@ -81,11 +81,11 @@ public class NoiseProgramParityTest {
     @Test
     public void representabilityTracksCallbacksAndJavaMath() {
         assertTrue(NoiseProgram.compile2D(new CNG(new RNG(1L), 1D, 1)).isExactlyRepresentable());
-        assertTrue(NoiseProgram.compileSigned3D(CNG.signatureDouble(new RNG(2L), NoiseType.CELLULAR)).isExactlyRepresentable());
+        assertTrue(NoiseProgram.compileSigned3D(CNG.signature(new RNG(2L), NoiseType.CELLULAR)).isExactlyRepresentable());
         assertTrue(NoiseProgram.compileSigned3D(new CNG(new RNG(3L), 1D, 1)
                 .fractureWith(new CNG(new RNG(4L), NoiseType.FRACTAL_FBM_SIMPLEX, 1D, 9).scale(0.03), 9900)).isExactlyRepresentable());
         assertFalse(NoiseProgram.compile2D(new CNG(new RNG(5L), NoiseType.CLOVER, 1D, 1)).isExactlyRepresentable());
-        assertFalse(NoiseProgram.compile2D(new CNG(new RNG(6L), NoiseType.CELLULAR_BILINEAR, 1D, 1)).isExactlyRepresentable());
+        assertFalse(NoiseProgram.compile2D(new CNG(new RNG(6L), NoiseType.CELLULAR, 1D, 3)).isExactlyRepresentable());
         assertFalse(NoiseProgram.compile2D(CNG.signature(new RNG(7L)).pow(1.5D)).isExactlyRepresentable());
         CNG custom = new CNG(new RNG(8L), 1D, 1);
         custom.child(new CNG(new RNG(9L), 1D, 1));

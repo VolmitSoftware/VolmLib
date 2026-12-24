@@ -20,7 +20,7 @@ package art.arcane.volmlib.util.noise;
 
 import art.arcane.volmlib.util.math.RNG;
 
-public class CellularNoise implements NoiseGenerator {
+public class CellularNoise extends PatternNoise {
     private final FastNoiseDouble n;
 
     public CellularNoise(long seed) {
@@ -31,17 +31,12 @@ public class CellularNoise implements NoiseGenerator {
     }
 
     @Override
-    public double noise(double x) {
-        return (n.GetCellular(x, 0) / 2D) + 0.5D;
-    }
-
-    @Override
-    public double noise(double x, double z) {
+    protected double sample(double x, double z) {
         return (n.GetCellular(x, z) / 2D) + 0.5D;
     }
 
     @Override
-    public double noise(double x, double y, double z) {
+    protected double sample(double x, double y, double z) {
         return (n.GetCellular(x, y, z) / 2D) + 0.5D;
     }
 

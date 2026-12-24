@@ -16,8 +16,8 @@ public final class CircuitNoise extends PatternNoise {
         x += phaseX;
         z += phaseZ;
         if (y != 0D) {
-            x += y * 0.13D + 0.17D * Math.sin(y * Math.PI * 0.5D);
-            z += 0.11D * Math.sin(y * Math.PI * 0.75D);
+            x += y * 0.13D + 0.17D * Waves.sin(y * Math.PI * 0.5D);
+            z += 0.11D * Waves.sin(y * Math.PI * 0.75D);
         }
         long cellX = (long) Math.floor(x);
         long cellZ = (long) Math.floor(z);

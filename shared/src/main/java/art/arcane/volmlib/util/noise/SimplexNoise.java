@@ -25,8 +25,12 @@ public class SimplexNoise implements NoiseGenerator, OctaveNoise {
     private int octaves;
     private double octaveBounding = 1D;
 
-    public SimplexNoise(long seed) {
-        this.n = new FastNoiseDouble(new RNG(seed).lmax());
+    SimplexNoise(long seed) {
+        this(new FastNoiseDouble(new RNG(seed).lmax()));
+    }
+
+    SimplexNoise(FastNoiseDouble noise) {
+        this.n = noise;
         octaves = 1;
     }
 

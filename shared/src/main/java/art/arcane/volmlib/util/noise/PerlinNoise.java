@@ -26,7 +26,11 @@ public class PerlinNoise implements NoiseGenerator, OctaveNoise {
     private double octaveBounding = 1D;
 
     public PerlinNoise(long seed) {
-        this.n = new FastNoiseDouble(new RNG(seed).lmax());
+        this(new FastNoiseDouble(new RNG(seed).lmax()));
+    }
+
+    PerlinNoise(FastNoiseDouble noise) {
+        this.n = noise;
         n.setLongerp(FastNoiseDouble.Longerp.Qulongic);
         octaves = 1;
     }

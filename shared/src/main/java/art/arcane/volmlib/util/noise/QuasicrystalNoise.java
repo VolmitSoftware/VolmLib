@@ -17,8 +17,8 @@ public final class QuasicrystalNoise extends PatternNoise {
         double rotation = random.nextDouble(TAU);
         for (int i = 0; i < WAVES; i++) {
             double angle = rotation + i * TAU / WAVES;
-            waveX[i] = Math.cos(angle) * TAU;
-            waveZ[i] = Math.sin(angle) * TAU;
+            waveX[i] = StrictMath.cos(angle) * TAU;
+            waveZ[i] = StrictMath.sin(angle) * TAU;
         }
         phase = random.nextDouble(TAU);
         verticalFrequency = random.nextDouble(0.3D, 0.7D) * TAU;
@@ -30,8 +30,8 @@ public final class QuasicrystalNoise extends PatternNoise {
         double layerPhase = phase + y * verticalFrequency;
         double sum = 0D;
         for (int i = 0; i < WAVES; i++) {
-            sum += Math.cos(x * waveX[i] + z * waveZ[i] + layerPhase);
+            sum += Waves.cos(x * waveX[i] + z * waveZ[i] + layerPhase);
         }
-        return 0.5D + 0.5D * Math.sin(sum * 1.4D + contourPhase);
+        return 0.5D + 0.5D * Waves.sin(sum * 1.4D + contourPhase);
     }
 }

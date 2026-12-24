@@ -18,8 +18,8 @@ public final class ScalesNoise extends PatternNoise {
 
     @Override
     protected double sample(double x, double y, double z) {
-        x += phaseX + Math.sin(y * TAU * 0.5D) * 0.22D + y * 0.15D;
-        z += phaseZ + Math.sin(y * TAU * 0.25D) * 0.12D + y * 0.2D;
+        x += phaseX + Waves.sin(y * TAU * 0.5D) * 0.22D + y * 0.15D;
+        z += phaseZ + Waves.sin(y * TAU * 0.25D) * 0.12D + y * 0.2D;
         long row = (long) Math.floor(z / ROW_HEIGHT);
         double groove = 0D;
         double shade = 0D;

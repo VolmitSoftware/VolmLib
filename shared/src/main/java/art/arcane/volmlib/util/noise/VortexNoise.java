@@ -38,7 +38,7 @@ public final class VortexNoise extends PatternNoise {
                 double phase = TAU * unit(hash);
                 hash = mix(hash);
                 double winding = 12D + unit(hash) * 4D;
-                double wave = Math.sin(direction * arms * Math.atan2(dz, dx)
+                double wave = Waves.sin(direction * arms * Waves.angle(dz, dx)
                         - winding * radius + phase + y * TAU * 0.5D);
                 sum += weight * radius / (radius + 0.06D) * wave;
                 weightSum += weight;

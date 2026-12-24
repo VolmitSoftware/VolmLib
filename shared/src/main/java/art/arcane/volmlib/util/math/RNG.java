@@ -150,8 +150,9 @@ public class RNG extends Random {
         return i(Integer.MIN_VALUE, Integer.MAX_VALUE);
     }
 
+    /** Every bit is random. A range over doubles would leave the low ones at zero, and the noise hashes read those. */
     public long lmax() {
-        return l(Long.MIN_VALUE, Long.MAX_VALUE);
+        return nextLong();
     }
 
     public float fmax() {

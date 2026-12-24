@@ -29,8 +29,12 @@ public class FractalBillowSimplexNoise implements NoiseGenerator, OctaveNoise {
     private double nativeBounding = 1D;
 
     public FractalBillowSimplexNoise(long seed) {
-        nativeSeed = new RNG(seed).lmax();
-        this.n = new FastNoiseDouble(nativeSeed);
+        this(new FastNoiseDouble(new RNG(seed).lmax()));
+    }
+
+    FractalBillowSimplexNoise(FastNoiseDouble noise) {
+        nativeSeed = noise.getSeed();
+        this.n = noise;
         n.setFractalOctaves(1);
         n.setFractalType(FractalType.Billow);
     }

@@ -11,16 +11,16 @@ public final class WoodNoise extends PatternNoise {
     public WoodNoise(long seed) {
         this.seed = seed;
         phase = (mix(seed) >>> 11) * 0x1.0p-53D * TAU;
-        cosine = Math.cos(phase);
-        sine = Math.sin(phase);
+        cosine = StrictMath.cos(phase);
+        sine = StrictMath.sin(phase);
     }
 
     @Override
     protected double sample(double x, double y, double z) {
         double along = (z * cosine - x * sine) * 0.45D + y * 0.17D;
-        double across = x * cosine + z * sine + y * 0.07D + 0.11D * Math.sin(along * 0.85D + phase);
-        double grainPhase = across * TAU * 3D + 0.18D * Math.sin(along * 2.1D + phase);
-        double value = 0.12D * (0.5D + 0.5D * Math.sin(grainPhase));
+        double across = x * cosine + z * sine + y * 0.07D + 0.11D * Waves.sin(along * 0.85D + phase);
+        double grainPhase = across * TAU * 3D + 0.18D * Waves.sin(along * 2.1D + phase);
+        double value = 0.12D * (0.5D + 0.5D * Waves.sin(grainPhase));
         double weightSum = 0.12D;
         long cellAcross = (long) Math.floor(across);
         long cellAlong = (long) Math.floor(along);
@@ -39,7 +39,7 @@ public final class WoodNoise extends PatternNoise {
                 }
                 double rings = Math.sqrt(distanceSquared + 0.0004D) * TAU * 5D;
                 double ringPhase = ((hash >>> 40) & 65535L) * (TAU / 65535D);
-                double knot = 0.5D + 0.5D * Math.sin(rings + ringPhase);
+                double knot = 0.5D + 0.5D * Waves.sin(rings + ringPhase);
                 double weight = 3D * envelope * envelope;
                 value += knot * weight;
                 weightSum += weight;

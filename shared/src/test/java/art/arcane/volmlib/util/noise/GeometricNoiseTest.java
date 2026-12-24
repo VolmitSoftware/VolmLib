@@ -2,7 +2,9 @@ package art.arcane.volmlib.util.noise;
 
 import org.junit.Test;
 
+import java.util.HashSet;
 import java.util.Random;
+import java.util.Set;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
@@ -13,7 +15,7 @@ public class GeometricNoiseTest {
 
     @Test
     public void regularHexagonsMatchNearestLatticeCenters() {
-        NoiseGenerator[] noises = {new HexagonNoise(177L), new HexSimplexNoise(311L)};
+        NoiseGenerator[] noises = {new HexagonNoise(177L), new HexagonNoise(311L)};
         for (NoiseGenerator noise : noises) {
             for (double x = -5.93D; x < 6D; x += 0.137D) {
                 for (double z = -5.97D; z < 6D; z += 0.173D) {
@@ -70,11 +72,60 @@ public class GeometricNoiseTest {
                 double z = centerZ + (Math.sin(sampleAngle) * 0.27D);
                 double q = (x / SQRT_3) - (z / 3D);
                 double r = 2D * z / 3D;
-                assertEquals(child, HexagonalNoise.pickChildIndex(q, r));
-                assertEquals(0L, HexagonalNoise.roundQ(q, r));
-                assertEquals(0L, HexagonalNoise.roundR(q, r));
+                assertEquals(child, HexagonalNoise.child(q, r));
             }
         }
+    }
+
+    @Test
+    public void childLookupMatchesTheSevenSmallHexagons() {
+        double inner = SQRT_3 / 6D;
+        Random random = new Random(5113L);
+        int[] hits = new int[8];
+        for (int index = 0; index < 200_000; index++) {
+            double x = (random.nextDouble() - 0.5D) * 2D;
+            double z = (random.nextDouble() - 0.5D) * 2D;
+            if (hexagonDistance(x, z) > SQRT_3 / 2D) {
+                continue;
+            }
+            int expected = HexagonalNoise.NO_CHILD;
+            for (int child = 0; child < 7; child++) {
+                double centerX = HexagonalNoise.centerX(HexagonalNoise.childQ(child), HexagonalNoise.childR(child));
+                double centerZ = HexagonalNoise.centerZ(HexagonalNoise.childR(child));
+                if (hexagonDistance(x - centerX, z - centerZ) <= inner) {
+                    expected = child;
+                }
+            }
+            hits[expected + 1]++;
+            assertEquals(expected, HexagonalNoise.child((x / SQRT_3) - (z / 3D), 2D * z / 3D));
+        }
+        for (int hit : hits) {
+            assertTrue(hit > 5_000);
+        }
+    }
+
+    @Test
+    public void wholeHexagonsStandNextToDividedOnes() {
+        HexRandomSizeNoise noise = new HexRandomSizeNoise(1337L);
+        int whole = 0;
+        int divided = 0;
+        for (int q = -12; q <= 12; q++) {
+            for (int r = -12; r <= 12; r++) {
+                Set<Double> colors = new HashSet<>();
+                for (int direction = 0; direction < 48; direction++) {
+                    double angle = Math.toRadians(direction * 7.5D);
+                    double reach = 0.1D + 0.7D * (direction % 7) / 7D;
+                    colors.add(noise.noise(SQRT_3 * (q + r * 0.5D) + Math.cos(angle) * reach, 1.5D * r + Math.sin(angle) * reach));
+                }
+                if (colors.size() == 1) {
+                    whole++;
+                } else if (colors.size() > 8) {
+                    divided++;
+                }
+            }
+        }
+        assertTrue(whole + " whole hexagons", whole > 60);
+        assertTrue(divided + " divided hexagons", divided > 60);
     }
 
     @Test
@@ -145,12 +196,19 @@ public class GeometricNoiseTest {
         }
     }
 
+    private static double hexagonDistance(double x, double z) {
+        double upright = Math.abs(x);
+        double rising = Math.abs(x * 0.5D + z * SQRT_3 / 2D);
+        double falling = Math.abs(x * 0.5D - z * SQRT_3 / 2D);
+        return Math.max(upright, Math.max(rising, falling));
+    }
+
     private double sampleTriangle(SierpinskiTriangleNoise noise, double u, double v) {
         return noise.noise(8D * (u + (v * 0.5D)), 4D * SQRT_3 * v);
     }
 
     private NoiseGenerator[] generators(long seed) {
-        return new NoiseGenerator[]{new HexagonNoise(seed), new HexSimplexNoise(seed),
+        return new NoiseGenerator[]{new HexagonNoise(seed),
                 new HexRandomSizeNoise(seed), new HexJamesNoise(seed), new SierpinskiTriangleNoise(seed)};
     }
 }

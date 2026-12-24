@@ -16,7 +16,7 @@ public final class NativeNoiseProbe {
         if (!backend.equals(expectedBackend) || !status.equals(expectedStatus)) {
             throw new AssertionError("Expected " + expectedBackend + "/" + expectedStatus + " got " + backend + "/" + status);
         }
-        CNG cng = ProgramShapes.style(CNG.signatureDouble(new RNG(77L), NoiseType.PERLIN), NoiseType.PERLIN, 0.8D);
+        CNG cng = ProgramShapes.style(CNG.signature(new RNG(77L), NoiseType.PERLIN), NoiseType.PERLIN, 0.8D);
         ProgramParity.Result result = ProgramParity.check(cng, 77L, new ProgramParity.Budget(2000, 1000, 4, 4, 4));
         NoiseProgram program = NoiseProgram.compileSigned3D(cng);
         if (result.totalMismatches() != 0L) {

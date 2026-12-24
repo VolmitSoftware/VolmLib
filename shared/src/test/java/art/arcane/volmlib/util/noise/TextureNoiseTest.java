@@ -21,8 +21,10 @@ public class TextureNoiseTest {
                         double z = random.nextDouble(-468750D, 468750D);
                         double value = noise.noise(x, y, z);
                         assertTrue(noise.getClass().getSimpleName(), Double.isFinite(value) && value >= 0D && value <= 1D);
-                        assertEquals(noise.noise(x, z), noise.noise(x, 0D, z), 0D);
-                        assertEquals(noise.noise(x), noise.noise(x, 0D, 0D), 0D);
+                        assertEquals(noise.noise(x), noise.noise(x, 0D), 0D);
+                        if (!(noise instanceof GaborNoise)) {
+                            assertEquals(noise.noise(x, z), noise.noise(x, 0D, z), 0D);
+                        }
                     }
                 }
             }

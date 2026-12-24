@@ -11,14 +11,14 @@ public final class DuneNoise extends PatternNoise {
     public DuneNoise(long seed) {
         this.seed = seed;
         phase = unit(mix(seed)) * TAU;
-        cosine = Math.cos(phase);
-        sine = Math.sin(phase);
+        cosine = StrictMath.cos(phase);
+        sine = StrictMath.sin(phase);
     }
 
     @Override
     protected double sample(double x, double y, double z) {
         double wind = x * cosine + z * sine + y * 0.17D;
-        double across = z * cosine - x * sine + 0.12D * Math.sin(y * 0.7D + phase);
+        double across = z * cosine - x * sine + 0.12D * Waves.sin(y * 0.7D + phase);
         long cellWind = (long) Math.floor(wind);
         long cellAcross = (long) Math.floor(across);
         double dune = 0D;
@@ -45,7 +45,7 @@ public final class DuneNoise extends PatternNoise {
                 dune = Math.max(dune, height * horns * horns * slope * slope * (3D - 2D * slope));
             }
         }
-        double ripples = 0.04D + 0.035D * Math.cos(wind * TAU * 2D + 0.5D * Math.sin(across * 1.7D + phase));
+        double ripples = 0.04D + 0.035D * Waves.cos(wind * TAU * 2D + 0.5D * Waves.sin(across * 1.7D + phase));
         return ripples + (1D - ripples) * dune;
     }
 

@@ -3,8 +3,10 @@ package art.arcane.volmlib.util.noise;
 import art.arcane.volmlib.util.math.RNG;
 import org.junit.Test;
 
+import java.util.List;
+import java.util.function.LongFunction;
+
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertTrue;
 
 public class NoiseOctaveTest {
@@ -57,8 +59,8 @@ public class NoiseOctaveTest {
     public void octaveWrappersClampInvalidAndExcessiveCounts() {
         NoiseGenerator[] generators = {
                 new SimplexNoise(SEED), new PerlinNoise(SEED), new FractalFBMSimplexNoise(SEED),
-                new FractalBillowSimplexNoise(SEED), new FractalBillowPerlinNoise(SEED),
-                new FractalRigidMultiSimplexNoise(SEED), new FractalCubicNoise(SEED)
+                new FractalBillowSimplexNoise(SEED), new CellularNoise(SEED),
+                new FractalRigidMultiSimplexNoise(SEED), new CloverNoise(SEED), new HexagonNoise(SEED)
         };
         for (NoiseGenerator noise : generators) {
             OctaveNoise octaveNoise = (OctaveNoise) noise;
@@ -75,17 +77,22 @@ public class NoiseOctaveTest {
     }
 
     @Test
-    public void cubicFractalUsesRequestedOctaves() {
-        FractalCubicNoise noise = new FractalCubicNoise(SEED);
-        noise.setOctaves(1);
-        double fundamental = noise.noise(X, Y, Z);
-        noise.setOctaves(4);
-        double detailed = noise.noise(X, Y, Z);
-        assertNotEquals(fundamental, detailed, 1E-8D);
-        FastNoiseDouble source = new FastNoiseDouble(new RNG(SEED).lmax());
-        source.setFractalType(FastNoiseDouble.FractalType.Billow);
-        source.setFractalOctaves(4);
-        assertEquals(source.GetCubicFractal(X, Y, Z) / 2D + 0.5D, detailed, 0D);
+    public void everyExtraOctaveAddsTheSameNoiseAtHalfTheSizeAndStrength() {
+        List<LongFunction<NoiseGenerator>> noises = List.of(CellularNoise::new, CellHeightNoise::new, VascularNoise::new, GlobNoise::new,
+                CloverNoise::new, PlateauNoise::new);
+        for (LongFunction<NoiseGenerator> factory : noises) {
+            NoiseGenerator plain = factory.apply(SEED);
+            NoiseGenerator detailed = factory.apply(SEED);
+            ((OctaveNoise) detailed).setOctaves(3);
+            for (int step = 0; step < 64; step++) {
+                double x = X + step * 3.17D;
+                double z = Z - step * 1.91D;
+                assertEquals((plain.noise(x, z) + plain.noise(2D * x, 2D * z) * 0.5D + plain.noise(4D * x, 4D * z) * 0.25D) / 1.75D,
+                        detailed.noise(x, z), 1E-12D);
+                assertEquals((plain.noise(x, Y, z) + plain.noise(2D * x, 2D * Y, 2D * z) * 0.5D + plain.noise(4D * x, 4D * Y, 4D * z) * 0.25D) / 1.75D,
+                        detailed.noise(x, Y, z), 1E-12D);
+            }
+        }
     }
 
     @Test(timeout = 5000)

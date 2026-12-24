@@ -9,7 +9,8 @@ final class ProgramParity {
             "sample2D", "fill2D", "fill2D-scalar", "fillGrid2D", "fillGrid2D-scalar",
             "sampleSigned3D", "fillColumn3D", "fillColumn3D-scalar", "fillLattice3D", "fillLattice3D-scalar",
             "fill2D-selected", "fillGrid2D-selected", "fillColumn3D-selected", "fillLattice3D-selected",
-            "fillPoints3D", "fillPoints3D-scalar", "fillPoints3D-selected"
+            "fillPoints3D", "fillPoints3D-scalar", "fillPoints3D-selected",
+            "fillAxes2D", "fillAxes2D-second", "sampleAxes2D", "sampleAxes2D-second"
     };
     private static final double[] SPECIAL = {
             0D, -0D, 0.5D, -0.5D, 1.0E-9D, -1.0E-9D, 29_999_999.5D, -29_999_999.5D, 16D, -16D, 30_000_000D, -30_000_000D
@@ -86,6 +87,7 @@ final class ProgramParity {
             program.fill2D(scratch, xs, zs, points, actual);
             result.compare(10, expected, actual, points, xs, zs, null);
         }
+        checkAxes(result, cng, scratch, xs, zs, expected);
         for (int grid = 0; grid < grids; grid++) {
             int[] size = GRID_SIZES[grid % GRID_SIZES.length];
             int width = size[0];
@@ -114,6 +116,33 @@ final class ProgramParity {
                 result.compare(11, gridExpected, gridActual, gridExpected.length, gridX, gridZ, null);
             }
         }
+    }
+
+    private static void checkAxes(Result result, CNG cng, NoiseScratch scratch, double[] xs, double[] zs, double[] expected) {
+        checkAxes(result, NoiseProgram.compileAxes2D(cng), cng, scratch, xs, zs, expected);
+        checkAxes(result, NoiseProgramCompiler.compileSharedAxes2D(cng), cng, scratch, xs, zs, expected);
+    }
+
+    private static void checkAxes(Result result, NoiseProgram program, CNG cng, NoiseScratch scratch, double[] xs, double[] zs, double[] expected) {
+        CNG secondAxis = cng.reseededForAxis(1);
+        int points = xs.length;
+        double[] expectedSecond = new double[points];
+        for (int index = 0; index < points; index++) {
+            expectedSecond[index] = secondAxis.noiseFast2D(xs[index], zs[index]);
+        }
+        double[] first = new double[points];
+        double[] second = new double[points];
+        program.fillAxes2D(scratch, xs, zs, points, first, second);
+        result.compare(17, expected, first, points, xs, zs, null);
+        result.compare(18, expectedSecond, second, points, xs, zs, null);
+        double[] axes = new double[2];
+        for (int index = 0; index < points; index++) {
+            program.sampleAxes2D(xs[index], zs[index], axes);
+            first[index] = axes[0];
+            second[index] = axes[1];
+        }
+        result.compare(19, expected, first, points, xs, zs, null);
+        result.compare(20, expectedSecond, second, points, xs, zs, null);
     }
 
     private static void checkVolume(Result result, CNG cng, NoiseProgram program, NoiseScratch scratch, SplittableRandom random, Budget budget) {

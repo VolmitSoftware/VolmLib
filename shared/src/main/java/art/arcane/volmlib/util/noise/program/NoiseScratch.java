@@ -17,7 +17,6 @@ public final class NoiseScratch {
     double[] scaledW = new double[BLOCK];
     double[] scalarValues;
     final double[] scalarCoordinates = new double[3];
-    boolean scalarActive;
 
     public NoiseScratch() {
         this(0);

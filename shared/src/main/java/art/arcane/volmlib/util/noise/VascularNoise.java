@@ -20,7 +20,7 @@ package art.arcane.volmlib.util.noise;
 
 import art.arcane.volmlib.util.math.RNG;
 
-public class VascularNoise implements NoiseGenerator {
+public class VascularNoise extends PatternNoise {
     private final FastNoiseDouble n;
 
     public VascularNoise(long seed) {
@@ -49,33 +49,28 @@ public class VascularNoise implements NoiseGenerator {
     }
 
     @Override
-    public double noise(double x) {
-        return filter(n.GetCellular(x, 0));
-    }
-
-    @Override
-    public double noiseSigned(double x) {
-        return filterSigned(n.GetCellular(x, 0D));
-    }
-
-    @Override
-    public double noise(double x, double z) {
+    protected double sample(double x, double z) {
         return filter(n.GetCellular(x, z));
     }
 
     @Override
-    public double noiseSigned(double x, double z) {
-        return filterSigned(n.GetCellular(x, z));
-    }
-
-    @Override
-    public double noise(double x, double y, double z) {
+    protected double sample(double x, double y, double z) {
         return filter(n.GetCellular(x, y, z));
     }
 
     @Override
+    public double noiseSigned(double x) {
+        return noiseSigned(x, 0D);
+    }
+
+    @Override
+    public double noiseSigned(double x, double z) {
+        return getOctaves() == 1 ? filterSigned(n.GetCellular(x, z)) : super.noiseSigned(x, z);
+    }
+
+    @Override
     public double noiseSigned(double x, double y, double z) {
-        return filterSigned(n.GetCellular(x, y, z));
+        return getOctaves() == 1 ? filterSigned(n.GetCellular(x, y, z)) : super.noiseSigned(x, y, z);
     }
 
     public FastNoiseDouble getFastNoise() {

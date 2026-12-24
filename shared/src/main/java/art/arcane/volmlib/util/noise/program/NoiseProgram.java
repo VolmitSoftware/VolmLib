@@ -33,6 +33,7 @@ public final class NoiseProgram {
     final int[][] nodeChildren;
     final int termCount;
     final int rootTerm;
+    final int secondAxisTerm;
     final int[] termMode;
     final int[] termNode;
     final int[] termAxis0;
@@ -47,11 +48,14 @@ public final class NoiseProgram {
     final int[] pairTerms;
     final int[] volumeTerms;
     final boolean[] pairUsed = new boolean[3];
+    final TermTwins twins;
     Object backendState;
     private final boolean representable;
     private final long signature;
     private final NoiseBackend backend;
-    private final ScalarEvaluator scalar;
+    private final NoiseProgram secondAxisProgram;
+    private final CNG root;
+    private final boolean rootOpaque;
     private final PrimitiveKernel leafKernel;
     private final double leafScale;
     private final double leafOpacity;
@@ -98,7 +102,9 @@ public final class NoiseProgram {
         }
         List<NoiseProgramCompiler.TermEntry> terms = compiler.terms;
         termCount = terms.size();
-        rootTerm = termCount - 1;
+        rootTerm = compiler.rootTerm;
+        secondAxisTerm = compiler.secondAxisTerm;
+        secondAxisProgram = compiler.secondAxisProgram;
         termMode = new int[termCount];
         termNode = new int[termCount];
         termAxis0 = new int[termCount];
@@ -144,9 +150,11 @@ public final class NoiseProgram {
         representable = compiler.representable();
         signature = compiler.signature();
         NoiseBackend selected = NoiseBackends.selected();
-        backend = selected.supports(this) ? selected : NoiseBackends.java();
-        scalar = ScalarEvaluator.of(this);
+        backend = secondAxisTerm < 0 && selected.supports(this) ? selected : NoiseBackends.java();
+        twins = new TermTwins(this);
         int rootNode = termNode[rootTerm];
+        root = nodeSources[rootNode];
+        rootOpaque = nodeOpaque[rootNode];
         boolean leaf = termCount == 1 && !nodeOpaque[rootNode] && !termApplyPost[rootTerm] && termDep0[rootTerm] < 0;
         leafKernel = leaf ? nodeKernels[rootNode] : null;
         leafScale = nodeScale[rootNode];
@@ -155,11 +163,19 @@ public final class NoiseProgram {
     }
 
     public static NoiseProgram compile2D(CNG root) {
-        return NoiseProgramCompiler.compile(root, false);
+        return NoiseProgramCompiler.compile2D(root);
+    }
+
+    /** Also reads {@code root.reseededForAxis(1)}, which shares every nested fracture with the root. */
+    public static NoiseProgram compileAxes2D(CNG root) {
+        NoiseProgram secondAxis = compile2D(root.reseededForAxis(1));
+        // The native kernel has no program with two roots. Two native runs still beat one shared run in Java for most styles.
+        return secondAxis.backend == NoiseBackends.java() ? NoiseProgramCompiler.compileSharedAxes2D(root)
+                : NoiseProgramCompiler.compileSeparateAxes2D(root, secondAxis);
     }
 
     public static NoiseProgram compileSigned3D(CNG root) {
-        return NoiseProgramCompiler.compile(root, true);
+        return NoiseProgramCompiler.compileSigned3D(root);
     }
 
     public boolean isExactlyRepresentable() {
@@ -180,7 +196,12 @@ public final class NoiseProgram {
         if (kernel != null) {
             return kernel.noise2(x * leafScale, z * leafScale) * leafOpacity;
         }
-        return scalar.sample(x, z, 0D);
+        return root.noiseFast2D(x, z);
+    }
+
+    public void sampleAxes2D(double x, double z, double[] out) {
+        requireAxes();
+        root.noiseAxes2D(x, z, out);
     }
 
     public double sampleSigned3D(double x, double y, double z) {
@@ -190,12 +211,23 @@ public final class NoiseProgram {
             double signed = kernel.signed3(x * leafScale, y * leafScale, z * leafScale);
             return leafUnityOpacity ? signed : ((signed + 1D) * leafOpacity) - 1D;
         }
-        return scalar.sample(x, y, z);
+        return rootOpaque ? root.noiseFastSigned3D(x, y, z) : root.noiseSigned3D(x, y, z);
     }
 
     public void fill2D(NoiseScratch scratch, double[] xs, double[] zs, int count, double[] out) {
         requirePlanar();
         backend.fill2D(this, scratch, xs, zs, count, out);
+    }
+
+    /** The root in {@code first} and its second axis in {@code second}. */
+    public void fillAxes2D(NoiseScratch scratch, double[] xs, double[] zs, int count, double[] first, double[] second) {
+        requireAxes();
+        if (secondAxisProgram != null) {
+            fill2D(scratch, xs, zs, count, first);
+            secondAxisProgram.fill2D(scratch, xs, zs, count, second);
+            return;
+        }
+        JavaBatchBackend.fillAxes2D(this, scratch, xs, zs, count, first, second);
     }
 
     public void fillGrid2D(NoiseScratch scratch, double x0, double z0, double step, int width, int depth, double[] out) {
@@ -321,10 +353,20 @@ public final class NoiseProgram {
         return nodeInjector[node];
     }
 
+    private void requireAxes() {
+        if (secondAxisTerm < 0 && secondAxisProgram == null) {
+            throw new IllegalStateException("Program was not compiled for both axes");
+        }
+    }
+
     void requirePlanar() {
         if (volumetric) {
             throw new IllegalStateException("Program was compiled for signed 3D sampling");
         }
+    }
+
+    static boolean isSigned(int mode) {
+        return mode == SIGNED_2D || mode == SIGNED_3D;
     }
 
     void requireVolumetric() {

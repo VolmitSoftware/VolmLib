@@ -14,8 +14,8 @@ import java.util.function.Function;
 final class ProgramShapes {
     private static final NoiseType[] SIGNATURE_TYPES = {
             NoiseType.SIMPLEX, NoiseType.PERLIN, NoiseType.CELLULAR, NoiseType.GLOB, NoiseType.VASCULAR,
-            NoiseType.FRACTAL_BILLOW_SIMPLEX, NoiseType.FRACTAL_FBM_SIMPLEX, NoiseType.CELLULAR_HEIGHT, NoiseType.CUBIC,
-            NoiseType.CLOVER, NoiseType.HEXAGON, NoiseType.CELLULAR_BILINEAR, NoiseType.WHITE
+            NoiseType.FRACTAL_BILLOW_SIMPLEX, NoiseType.FRACTAL_FBM_SIMPLEX, NoiseType.CELLULAR_HEIGHT,
+            NoiseType.CLOVER, NoiseType.HEXAGON, NoiseType.WHITE
     };
 
     private ProgramShapes() {
@@ -28,12 +28,17 @@ final class ProgramShapes {
         }
         for (NoiseType type : SIGNATURE_TYPES) {
             shapes.add(new Shape("signature:" + type.name(), seed -> style(CNG.signature(new RNG(seed), type), type, 0.81D)));
-            shapes.add(new Shape("signatureHalf:" + type.name(), seed -> style(CNG.signatureHalf(new RNG(seed), type), type, 1.17D)));
-            shapes.add(new Shape("signatureThick:" + type.name(), seed -> style(CNG.signatureThick(new RNG(seed), type), type, 0.42D)));
-            shapes.add(new Shape("signatureDouble:" + type.name(), seed -> style(CNG.signatureDouble(new RNG(seed), type), type, 0.9D)));
             shapes.add(new Shape("signaturePerlin:" + type.name(), seed -> style(CNG.signaturePerlin(new RNG(seed), type).bake(), type, 2.25D)));
             shapes.add(new Shape("signatureFast:" + type.name(), seed -> style(CNG.signatureFast(new RNG(seed), type, NoiseType.PERLIN), type, 0.66D)));
-            shapes.add(new Shape("signatureDoubleFast:" + type.name(), seed -> style(CNG.signatureDoubleFast(new RNG(seed), type, NoiseType.SIMPLEX), type, 1.3D)));
+        }
+        for (NoiseType type : new NoiseType[]{NoiseType.CELLULAR, NoiseType.GLOB, NoiseType.VASCULAR, NoiseType.CELLULAR_HEIGHT}) {
+            shapes.add(new Shape("octaves:" + type.name(), seed -> style(new CNG(new RNG(seed), type, 1D, 3), type, 0.9D)));
+        }
+        for (NoiseType type : new NoiseType[]{NoiseType.PLATEAU, NoiseType.ERODED}) {
+            shapes.add(new Shape("octaves:" + type.name(), seed -> style(new CNG(new RNG(seed), type, 1D, 3), type, 1.7D)));
+            shapes.add(new Shape("signature:" + type.name(), seed -> style(CNG.signature(new RNG(seed), type), type, 0.8D)));
+            shapes.add(new Shape("bends simplex:" + type.name(), seed -> style(new CNG(new RNG(seed), NoiseType.SIMPLEX, 1D, 1)
+                    .fractureWith(new CNG(new RNG(seed + 3L), type, 1D, 1).scale(0.5D), 90), NoiseType.SIMPLEX, 0.9D)));
         }
         shapes.add(new Shape("fractalSmoke", seed -> style(new CNG(new RNG(seed), 1D, 1)
                 .fractureWith(new CNG(new RNG(seed).nextParallelRNG(1), NoiseType.FRACTAL_BILLOW_SIMPLEX, 1D, 8).scale(0.2), 1000), NoiseType.FRACTAL_BILLOW_SIMPLEX, 0.37D)));
@@ -96,7 +101,7 @@ final class ProgramShapes {
             return style(node, NoiseType.SIMPLEX, 0.75D);
         }));
         shapes.add(new Shape("styledLayer", seed -> {
-            CNG layer = style(CNG.signatureDouble(new RNG(seed)), NoiseType.SIMPLEX, 1D).oct(2).pow(1D);
+            CNG layer = style(CNG.signature(new RNG(seed)), NoiseType.SIMPLEX, 1D).oct(2).pow(1D);
             layer.fractureWith(style(CNG.signaturePerlin(new RNG(seed).nextParallelRNG(2934)).bake(), NoiseType.SIMPLEX, 1D), 18);
             layer.zoom(0.67D);
             return layer;

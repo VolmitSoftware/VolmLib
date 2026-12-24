@@ -16,6 +16,9 @@ final class NoiseProgramCompiler {
     final boolean volumetric;
     final List<NodeEntry> nodes = new ArrayList<>();
     final List<TermEntry> terms = new ArrayList<>();
+    int rootTerm;
+    int secondAxisTerm = -1;
+    NoiseProgram secondAxisProgram;
     private final IdentityHashMap<CNG, Integer> nodeIndex = new IdentityHashMap<>();
     private final Map<Long, Integer> termIndex = new HashMap<>();
     private final Set<Long> termsInProgress = new HashSet<>();
@@ -24,15 +27,37 @@ final class NoiseProgramCompiler {
         this.volumetric = volumetric;
     }
 
-    static NoiseProgram compile(CNG root, boolean volumetric) {
-        NoiseProgramCompiler compiler = new NoiseProgramCompiler(volumetric);
-        int rootNode = compiler.node(Objects.requireNonNull(root, "root"));
-        if (volumetric) {
-            compiler.term(rootNode, NoiseProgram.SIGNED_3D, 0, 1, 2);
-        } else {
-            compiler.term(rootNode, NoiseProgram.UNSIGNED_2D, 0, 1, 0);
-        }
+    static NoiseProgram compile2D(CNG root) {
+        return new NoiseProgram(planar(root));
+    }
+
+    /** Both axes in one program, which only the Java backend can run. */
+    static NoiseProgram compileSharedAxes2D(CNG root) {
+        NoiseProgramCompiler compiler = planar(root);
+        compiler.secondAxisTerm = compiler.planarRoot(root.reseededForAxis(1));
         return new NoiseProgram(compiler);
+    }
+
+    static NoiseProgram compileSeparateAxes2D(CNG root, NoiseProgram secondAxis) {
+        NoiseProgramCompiler compiler = planar(root);
+        compiler.secondAxisProgram = secondAxis;
+        return new NoiseProgram(compiler);
+    }
+
+    private static NoiseProgramCompiler planar(CNG root) {
+        NoiseProgramCompiler compiler = new NoiseProgramCompiler(false);
+        compiler.rootTerm = compiler.planarRoot(Objects.requireNonNull(root, "root"));
+        return compiler;
+    }
+
+    static NoiseProgram compileSigned3D(CNG root) {
+        NoiseProgramCompiler compiler = new NoiseProgramCompiler(true);
+        compiler.rootTerm = compiler.term(compiler.node(Objects.requireNonNull(root, "root")), NoiseProgram.SIGNED_3D, 0, 1, 2);
+        return new NoiseProgram(compiler);
+    }
+
+    private int planarRoot(CNG root) {
+        return term(node(root), NoiseProgram.UNSIGNED_2D, 0, 1, 0);
     }
 
     static int pairId(int first, int second) {

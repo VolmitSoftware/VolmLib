@@ -43,10 +43,8 @@ import java.util.List;
 
 @Data
 public class CNG {
-    private static final int UNSIGNED_MEMO_CAPACITY = 64;
     private static final int FRACTURE_AXES = 3;
     private static final long AXIS_SEED_STRIDE = 0x9E3779B97F4A7C15L;
-    private static final ThreadLocal<UnsignedMemo> UNSIGNED_MEMO = ThreadLocal.withInitial(UnsignedMemo::new);
     public static final NoiseInjector ADD = (s, v) -> new double[]{s + v, 1};
     public static final NoiseInjector SRC_SUBTRACT = (s, v) -> new double[]{s - v < 0 ? 0 : s - v, -1};
     public static final NoiseInjector DST_SUBTRACT = (s, v) -> new double[]{v - s < 0 ? 0 : s - v, -1};
@@ -94,9 +92,14 @@ public class CNG {
     @Setter(AccessLevel.NONE)
     @EqualsAndHashCode.Exclude
     @ToString.Exclude
-    private transient boolean unsignedFractureMemoizable;
+    private transient WarpChain warpChain;
     private transient boolean identityPostFastPath;
     private transient boolean identitySignedFastPath;
+    @Getter(AccessLevel.NONE)
+    @Setter(AccessLevel.NONE)
+    @EqualsAndHashCode.Exclude
+    @ToString.Exclude
+    private transient SimplexNoise signedLeaf;
     private transient boolean unityOpacity;
     private transient double effectiveScale;
     private transient double signedFractureScale;
@@ -117,7 +120,7 @@ public class CNG {
     }
 
     public CNG(RNG random, NoiseType type, double opacity, int octaves) {
-        this(random, type.create(random.nextParallelRNG((long) ((1113334944L * opacity) + 12923)).lmax()), opacity, octaves);
+        this(random, type.create(generatorSeed(random, opacity)), opacity, octaves);
         generatorType = type;
     }
 
@@ -196,9 +199,8 @@ public class CNG {
     private CNG createAxisVariant(int axis) {
         long axisSeed = fractureAxisSeed(rng == null ? 0L : rng.getSeed(), axis);
         RNG axisRng = new RNG(axisSeed);
-        CNG variant = generatorType != null
-                ? new CNG(axisRng, generatorType, opacity, oct)
-                : new CNG(axisRng, new OffsetNoiseGenerator(generator, axisSeed), opacity, oct);
+        CNG variant = new CNG(axisRng, axisGenerator(axisRng, axisSeed), opacity, oct);
+        variant.generatorType = generatorType;
         variant.scale = scale;
         variant.bakedScale = bakedScale;
         variant.fscale = fscale;
@@ -216,29 +218,22 @@ public class CNG {
         return variant;
     }
 
+    // Gradient noises keep their offsets, so both axes find the same lattice cell and AxisPair looks it up once.
+    private NoiseGenerator axisGenerator(RNG axisRng, long axisSeed) {
+        if (generatorType == null) {
+            return new OffsetNoiseGenerator(generator, axisSeed);
+        }
+        LatticeSpec lattice = LatticeSpec.of(generator);
+        return lattice == null ? generatorType.create(generatorSeed(axisRng, opacity))
+                : ((OffsetNoiseGenerator) generator).withBase(lattice.reseeded(axisSeed));
+    }
+
+    private static long generatorSeed(RNG random, double opacity) {
+        return random.nextParallelRNG((long) ((1113334944L * opacity) + 12923)).lmax();
+    }
+
     public static CNG signature(RNG rng) {
         return signature(rng, NoiseType.SIMPLEX);
-    }
-
-    public static CNG signatureHalf(RNG rng) {
-        return signatureHalf(rng, NoiseType.SIMPLEX);
-    }
-
-    public static CNG signatureThick(RNG rng) {
-        return signatureThick(rng, NoiseType.SIMPLEX);
-    }
-
-    public static CNG signatureDouble(RNG rng) {
-        return signatureDouble(rng, NoiseType.SIMPLEX);
-    }
-
-    public static CNG signatureDouble(RNG rng, NoiseType t) {
-        return signatureThick(rng, t).fractureWith(signature(rng.nextParallelRNG(4956)), 93);
-    }
-
-    public static CNG signatureDoubleFast(RNG rng, NoiseType t, NoiseType f) {
-        return signatureThickFast(rng, t, f)
-                .fractureWith(signatureFast(rng.nextParallelRNG(4956), t, f), 93);
     }
 
     public static CNG signature(RNG rng, NoiseType t) {
@@ -270,39 +265,6 @@ public class CNG {
                 .bake();
         // @done
     }
-
-    public static CNG signatureThick(RNG rng, NoiseType t) {
-        // @NoArgsConstructor
-        return new CNG(rng.nextParallelRNG(133), t, 1D, 1).fractureWith(new CNG(rng.nextParallelRNG(18), 1, 1).scale(0.5).fractureWith(new CNG(rng.nextParallelRNG(20), 1, 1).scale(0.11).fractureWith(new CNG(rng.nextParallelRNG(20), 1, 1).scale(0.4), 620), 145), 44).bake();
-        // @done
-    }
-
-    public static CNG signatureThickFast(RNG rng, NoiseType t, NoiseType f) {
-        // @NoArgsConstructor
-        return new CNG(rng.nextParallelRNG(133), t, 1D, 1)
-                .fractureWith(new CNG(rng.nextParallelRNG(18), f, 1, 1)
-                        .scale(0.5).fractureWith(new CNG(rng.nextParallelRNG(20), f, 1, 1)
-                                .scale(0.11).fractureWith(new CNG(rng.nextParallelRNG(20), f, 1, 1)
-                                        .scale(0.4), 620), 145), 44).bake();
-        // @done
-    }
-
-    public static CNG signatureHalf(RNG rng, NoiseType t) {
-        // @NoArgsConstructor
-        return new CNG(rng.nextParallelRNG(127), t, 1D, 1).fractureWith(new CNG(rng.nextParallelRNG(18), 1, 1).scale(0.9).fractureWith(new CNG(rng.nextParallelRNG(20), 1, 1).scale(0.21).fractureWith(new CNG(rng.nextParallelRNG(20), 1, 1).scale(0.9), 420), 99), 22).bake();
-        // @done
-    }
-
-    public static CNG signatureHalfFast(RNG rng, NoiseType t, NoiseType f) {
-        // @NoArgsConstructor
-        return new CNG(rng.nextParallelRNG(127), t, 1D, 1)
-                .fractureWith(new CNG(rng.nextParallelRNG(18), f, 1, 1).scale(0.9)
-                        .fractureWith(new CNG(rng.nextParallelRNG(20), f, 1, 1).scale(0.21)
-                                .fractureWith(new CNG(rng.nextParallelRNG(20), f, 1, 1).scale(0.9), 420), 99), 22).bake();
-        // @done
-    }
-
-
 
     public CNG cellularize(RNG seed, double freq) {
         FastNoise cellularFilter = new FastNoise(seed.imax());
@@ -810,10 +772,6 @@ public class CNG {
     }
 
     private double getNoise(double x, double z) {
-        return getNoise(x, z, null);
-    }
-
-    private double getNoise(double x, double z, UnsignedMemo memo) {
         ensureFastPathState();
         double scl = effectiveScale;
 
@@ -821,11 +779,13 @@ public class CNG {
             return generator.noise(x * scl, z * scl) * opacity;
         }
 
-        double fractureX = memo == null ? fracture.noiseFast2D(x, z) : fracture.memoizedNoise2D(x, z, memo);
-        double fx = x + ((fractureX - 0.5D) * fscale);
-        CNG fractureForZ = fracture.reseededForAxis(1);
-        double fractureZ = memo == null ? fractureForZ.noiseFast2D(x, z) : fractureForZ.memoizedNoise2D(x, z, memo);
-        double fz = z + ((fractureZ - 0.5D) * fscale);
+        WarpChain chain = warpChain();
+        if (chain.isFollowed()) {
+            WarpChain.Scratch bent = chain.bend(x, z, false);
+            return generator.noise(bent.u * scl, bent.v * scl) * opacity;
+        }
+        double fx = x + ((fracture.noiseFast2D(x, z) - 0.5D) * fscale);
+        double fz = z + ((fracture.reseededForAxis(1).noiseFast2D(x, z) - 0.5D) * fscale);
         return generator.noise(fx * scl, fz * scl) * opacity;
     }
 
@@ -837,10 +797,24 @@ public class CNG {
             return generator.noise(x * scl, y * scl, z * scl) * opacity;
         }
 
+        WarpChain chain = warpChain();
+        if (chain.isFollowed()) {
+            WarpChain.Scratch bent = chain.bend(x, y, z, false);
+            return generator.noise(bent.u * scl, bent.v * scl, bent.w * scl) * opacity;
+        }
         double fx = x + ((fracture.noiseFast3D(x, y, z) - 0.5D) * fscale);
         double fy = y + ((fracture.reseededForAxis(1).noiseFast2D(x, y) - 0.5D) * fscale);
         double fz = z + ((fracture.reseededForAxis(2).noiseFast3D(x, y, z) - 0.5D) * fscale);
         return generator.noise(fx * scl, fy * scl, fz * scl) * opacity;
+    }
+
+    private WarpChain warpChain() {
+        WarpChain chain = warpChain;
+        if (chain == null) {
+            chain = WarpChain.of(this);
+            warpChain = chain;
+        }
+        return chain;
     }
 
     public double invertNoise(double... dim) {
@@ -910,7 +884,7 @@ public class CNG {
         return ((n / m) - down + up) * patch;
     }
 
-    private double applyPost(double n, double x, double z) {
+    double applyPost(double n, double x, double z) {
         n = power != 1D ? (n < 0 ? -Math.pow(Math.abs(n), power) : Math.pow(n, power)) : n;
         double m = 1;
 
@@ -950,7 +924,7 @@ public class CNG {
         return ((n / m) - down + up) * patch;
     }
 
-    private double applyPost(double n, double x, double y, double z) {
+    double applyPost(double n, double x, double y, double z) {
         n = power != 1D ? (n < 0 ? -Math.pow(Math.abs(n), power) : Math.pow(n, power)) : n;
         double m = 1;
 
@@ -1008,9 +982,6 @@ public class CNG {
     }
 
     public double noise(double x, double z) {
-        if (fracture != null && fracture.fracture != null && canMemoizeUnsignedFracture()) {
-            return sampleUnsignedRoot2D(x, z);
-        }
         if (isCachedCoordinate(x, z)) {
             return getCachedNoise(x, z);
         }
@@ -1019,201 +990,42 @@ public class CNG {
     }
 
     public double noiseFast2D(double x, double z) {
-        return sampleUnsignedRoot2D(x, z);
-    }
-
-    private double sampleUnsignedRoot2D(double x, double z) {
-        if (fracture == null || fracture.fracture == null || !canMemoizeUnsignedFracture()) {
-            return sampleUnsigned2D(x, z, null);
-        }
-        UnsignedMemo memo = UNSIGNED_MEMO.get();
-        if (memo.active) {
-            return sampleUnsigned2D(x, z, null);
-        }
-        memo.active = true;
-        try {
-            return sampleUnsigned2D(x, z, memo);
-        } finally {
-            memo.clear();
-        }
-    }
-
-    private double sampleUnsigned2D(double x, double z, UnsignedMemo memo) {
         if (isCachedCoordinate(x, z)) {
             return getCachedNoise(x, z);
         }
 
         if (isIdentityPostFastPath()) {
-            return getNoise(x, z, memo);
+            return getNoise(x, z);
         }
 
-        return applyPost(getNoise(x, z, memo), x, z);
+        return applyPost(getNoise(x, z), x, z);
     }
 
-    private double memoizedNoise2D(double x, double z, UnsignedMemo memo) {
-        long bx = Double.doubleToRawLongBits(x);
-        long bz = Double.doubleToRawLongBits(z);
-        int slot = memo.slot(this, bx, bz);
-        if (memo.owners[slot] != null) {
-            return memo.values[slot];
+    /** This noise and {@code reseededForAxis(1)} at one point, for a caller that bends x and z with them. */
+    public void noiseAxes2D(double x, double z, double[] out) {
+        if (getClass() == CNG.class && cache == null && warpChain().isFollowed()) {
+            warpChain().axes(x, z, out);
+            return;
         }
-        double value = sampleUnsigned2D(x, z, memo);
-        if (memo.size < UNSIGNED_MEMO_CAPACITY) {
-            slot = memo.slot(this, bx, bz);
-            if (memo.owners[slot] == null) {
-                memo.touched[memo.size++] = slot;
-            }
-            memo.owners[slot] = this;
-            memo.xs[slot] = bx;
-            memo.zs[slot] = bz;
-            memo.values[slot] = value;
-        }
-        return value;
-    }
-
-    private boolean canMemoizeUnsignedFracture() {
-        ensureFastPathState();
-        return unsignedFractureMemoizable;
-    }
-
-    private boolean computeUnsignedMemoEligibility() {
-        CNG node = this;
-        for (int depth = 0; depth < 4; depth++) {
-            node = node.fracture;
-            if (node == null) {
-                return false;
-            }
-        }
-        node = this;
-        for (int depth = 0; depth < UNSIGNED_MEMO_CAPACITY; depth++) {
-            if (node.getClass() != CNG.class || node.noscale || node.children != null || node.cache != null
-                    || node.customGenerator != null || node.injector != ADD || !pureUnsignedBase(node.generator)) {
-                return false;
-            }
-            node = node.fracture;
-            if (node == null) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private static boolean pureUnsignedBase(NoiseGenerator generator) {
-        if (generator == null) {
-            return false;
-        }
-        for (int depth = 0; depth < UNSIGNED_MEMO_CAPACITY; depth++) {
-            Class<?> type = generator.getClass();
-            if (type == OffsetNoiseGenerator.class) {
-                generator = ((OffsetNoiseGenerator) generator).getBase();
-            } else {
-                return type == SimplexNoise.class || type == PerlinNoise.class
-                        || type == FractalBillowSimplexNoise.class || type == FractalFBMSimplexNoise.class;
-            }
-        }
-        return false;
-    }
-
-    private static final class UnsignedMemo {
-        private final CNG[] owners = new CNG[UNSIGNED_MEMO_CAPACITY * 2];
-        private final long[] xs = new long[UNSIGNED_MEMO_CAPACITY * 2];
-        private final long[] zs = new long[UNSIGNED_MEMO_CAPACITY * 2];
-        private final double[] values = new double[UNSIGNED_MEMO_CAPACITY * 2];
-        private final int[] touched = new int[UNSIGNED_MEMO_CAPACITY];
-        private int size;
-        private boolean active;
-
-        private int slot(CNG owner, long x, long z) {
-            long hash = x * 0x9E3779B97F4A7C15L ^ z * 0xC2B2AE3D27D4EB4FL
-                    ^ System.identityHashCode(owner) * 0x165667B19E3779F9L;
-            hash ^= hash >>> 33;
-            hash *= 0xFF51AFD7ED558CCDL;
-            hash ^= hash >>> 33;
-            int slot = (int) hash & (owners.length - 1);
-            while (owners[slot] != null && (owners[slot] != owner || xs[slot] != x || zs[slot] != z)) {
-                slot = (slot + 1) & (owners.length - 1);
-            }
-            return slot;
-        }
-
-        private void clear() {
-            for (int index = 0; index < size; index++) {
-                owners[touched[index]] = null;
-            }
-            size = 0;
-            active = false;
-        }
+        double first = noiseFast2D(x, z);
+        out[1] = reseededForAxis(1).noiseFast2D(x, z);
+        out[0] = first;
     }
 
     private static final int COORD_CACHE_LONGS_PER_SLOT = 4;
     private static final int COORD_CACHE_SIZE = RegionBoundedTable.slots(COORD_CACHE_LONGS_PER_SLOT, 1 << 16);
     private static final int COORD_CACHE_MASK = COORD_CACHE_SIZE - 1;
-    private static final int SIGNED_MEMO_CAPACITY = 128;
     private static final ScratchPool<SignedCaches> SIGNED_CACHES = new ScratchPool<>(SignedCaches::new);
 
     /**
      * Signed-noise caches leased from a pool for one root call. The coordinate tables keep root results across
      * calls (key words and the raw value bits interleaved, so a probe touches two cache lines instead of five).
-     * Fracture levels below a root repeat only the rotated coordinates of that one sample, so they use a small memo
-     * that lives for one root call and stays in L1.
      */
     private static final class SignedCaches extends ScratchLease {
         private Object[] owners2D;
         private long[] entries2D;
         private Object[] owners3D;
         private long[] entries3D;
-        private final SignedMemo memo2D = new SignedMemo();
-        private final SignedMemo memo3D = new SignedMemo();
-
-        private void clearMemos() {
-            memo2D.clear();
-            memo3D.clear();
-        }
-    }
-
-    private static final class SignedMemo {
-        private final Object[] owners = new Object[SIGNED_MEMO_CAPACITY * 2];
-        private final long[] keys = new long[SIGNED_MEMO_CAPACITY * 6];
-        private final double[] values = new double[SIGNED_MEMO_CAPACITY * 2];
-        private final int[] touched = new int[SIGNED_MEMO_CAPACITY];
-        private int size;
-
-        private int slot(Object owner, int salt, long x, long y, long z) {
-            long hash = x * 0x9E3779B97F4A7C15L ^ y * 0xD6E8FEB86659FD93L ^ z * 0xC2B2AE3D27D4EB4FL
-                    ^ salt * 0x165667B19E3779F9L;
-            hash ^= hash >>> 33;
-            hash *= 0xFF51AFD7ED558CCDL;
-            hash ^= hash >>> 33;
-            int slot = (int) hash & (owners.length - 1);
-            while (owners[slot] != null
-                    && (owners[slot] != owner || keys[slot * 3] != x || keys[slot * 3 + 1] != y || keys[slot * 3 + 2] != z)) {
-                slot = (slot + 1) & (owners.length - 1);
-            }
-            return slot;
-        }
-
-        private void store(Object owner, int salt, long x, long y, long z, double value) {
-            if (size >= SIGNED_MEMO_CAPACITY) {
-                return;
-            }
-            int slot = slot(owner, salt, x, y, z);
-            if (owners[slot] != null) {
-                return;
-            }
-            touched[size++] = slot;
-            owners[slot] = owner;
-            keys[slot * 3] = x;
-            keys[slot * 3 + 1] = y;
-            keys[slot * 3 + 2] = z;
-            values[slot] = value;
-        }
-
-        private void clear() {
-            for (int index = 0; index < size; index++) {
-                owners[touched[index]] = null;
-            }
-            size = 0;
-        }
     }
 
     private static int coordSlot(long a, long b, int salt) {
@@ -1224,7 +1036,23 @@ public class CNG {
         return (int) (h & COORD_CACHE_MASK);
     }
 
+    // One simplex octave is cheaper than a lease and a table probe.
+    private boolean isSignedLeaf() {
+        ensureFastPathState();
+        SimplexNoise leaf = signedLeaf;
+        return leaf != null && leaf.getOctaves() == 1;
+    }
+
+    private static SimplexNoise simplexBase(NoiseGenerator generator) {
+        NoiseGenerator base = generator instanceof OffsetNoiseGenerator offset ? offset.getBase() : generator;
+        return base instanceof SimplexNoise simplex ? simplex : null;
+    }
+
     public double noiseFastSigned2D(double x, double z) {
+        if (isSignedLeaf()) {
+            double scl = effectiveScale;
+            return signedWithOpacity(generator.noiseSigned(x * scl, z * scl));
+        }
         long kx = Double.doubleToRawLongBits(x);
         long kz = Double.doubleToRawLongBits(z);
         Object identity = coordCacheIdentity();
@@ -1240,12 +1068,7 @@ public class CNG {
             if (caches.owners2D[slot] == identity && entries[entry] == kx && entries[entry + 1] == kz) {
                 return Double.longBitsToDouble(entries[entry + 2]);
             }
-            double computed;
-            try {
-                computed = computeNoiseFastSigned2D(x, z, caches);
-            } finally {
-                caches.clearMemos();
-            }
+            double computed = computeNoiseFastSigned2D(x, z);
             caches.owners2D[slot] = identity;
             entries[entry] = kx;
             entries[entry + 1] = kz;
@@ -1256,31 +1079,13 @@ public class CNG {
         }
     }
 
-    private double fractureSigned2D(double x, double z, SignedCaches caches) {
-        if (getClass() != CNG.class) {
-            return noiseFastSigned2D(x, z);
-        }
-        long kx = Double.doubleToRawLongBits(x);
-        long kz = Double.doubleToRawLongBits(z);
-        SignedMemo memo = caches.memo2D;
-        Object identity = coordCacheIdentity();
-        int salt = coordCacheSalt();
-        int slot = memo.slot(identity, salt, kx, 0L, kz);
-        if (memo.owners[slot] != null) {
-            return memo.values[slot];
-        }
-        double computed = computeNoiseFastSigned2D(x, z, caches);
-        memo.store(identity, salt, kx, 0L, kz, computed);
-        return computed;
-    }
-
-    private double computeNoiseFastSigned2D(double x, double z, SignedCaches caches) {
+    private double computeNoiseFastSigned2D(double x, double z) {
         if (isCachedCoordinate(x, z)) {
             return (getCachedNoise(x, z) * 2D) - 1D;
         }
 
         if (isIdentitySignedFastPath()) {
-            return getSignedNoise(x, z, caches);
+            return getSignedNoise(x, z);
         }
 
         return (noiseFast2D(x, z) * 2D) - 1D;
@@ -1299,6 +1104,10 @@ public class CNG {
     }
 
     public double noiseFastSigned3D(double x, double y, double z) {
+        if (isSignedLeaf()) {
+            double scl = effectiveScale;
+            return signedWithOpacity(generator.noiseSigned(x * scl, y * scl, z * scl));
+        }
         long kx = Double.doubleToRawLongBits(x);
         long ky = Double.doubleToRawLongBits(y);
         long kz = Double.doubleToRawLongBits(z);
@@ -1316,12 +1125,7 @@ public class CNG {
                     && entries[entry + 2] == kz) {
                 return Double.longBitsToDouble(entries[entry + 3]);
             }
-            double computed;
-            try {
-                computed = computeNoiseFastSigned3D(x, y, z, caches);
-            } finally {
-                caches.clearMemos();
-            }
+            double computed = noiseSigned3D(x, y, z);
             caches.owners3D[slot] = identity;
             entries[entry] = kx;
             entries[entry + 1] = ky;
@@ -1333,27 +1137,9 @@ public class CNG {
         }
     }
 
-    private double fractureSigned3D(double x, double y, double z, SignedCaches caches) {
-        if (getClass() != CNG.class) {
-            return noiseFastSigned3D(x, y, z);
-        }
-        long kx = Double.doubleToRawLongBits(x);
-        long ky = Double.doubleToRawLongBits(y);
-        long kz = Double.doubleToRawLongBits(z);
-        SignedMemo memo = caches.memo3D;
-        Object identity = coordCacheIdentity();
-        int salt = coordCacheSalt();
-        int slot = memo.slot(identity, salt, kx, ky, kz);
-        if (memo.owners[slot] != null) {
-            return memo.values[slot];
-        }
-        double computed = computeNoiseFastSigned3D(x, y, z, caches);
-        memo.store(identity, salt, kx, ky, kz, computed);
-        return computed;
-    }
-
-    private double computeNoiseFastSigned3D(double x, double y, double z, SignedCaches caches) {
-        return isIdentitySignedFastPath() ? getSignedNoise(x, y, z, caches) : (noiseFast3D(x, y, z) * 2D) - 1D;
+    /** The value of {@link #noiseFastSigned3D} for points that are read once, without the table of past values. */
+    public double noiseSigned3D(double x, double y, double z) {
+        return isIdentitySignedFastPath() ? getSignedNoise(x, y, z) : (noiseFast3D(x, y, z) * 2D) - 1D;
     }
 
     public CNG pow(double power) {
@@ -1468,6 +1254,7 @@ public class CNG {
         cache = null;
         coordCacheIdentity = new Object();
         axisVariants = null;
+        warpChain = null;
     }
 
     private boolean referencesChild(CNG candidate) {
@@ -1565,9 +1352,10 @@ public class CNG {
                 && down == 0D
                 && up == 0D
                 && patch == 1D;
+        signedLeaf = identitySignedFastPath && (fracture == null || noscale) && cache == null
+                ? simplexBase(generator) : null;
         unityOpacity = opacity == 1D;
         signedFractureScale = 0.5D * fscale;
-        unsignedFractureMemoizable = computeUnsignedMemoEligibility();
         fastPathStateDirty = false;
     }
 
@@ -1579,33 +1367,39 @@ public class CNG {
         return ((signedNoise + 1D) * opacity) - 1D;
     }
 
-    private double getSignedNoise(double x, double z, SignedCaches caches) {
+    private double getSignedNoise(double x, double z) {
         double scl = effectiveScale;
-        NoiseGenerator localGenerator = generator;
-        CNG localFracture = fracture;
 
-        if (localFracture == null || noscale) {
-            return signedWithOpacity(localGenerator.noiseSigned(x * scl, z * scl));
+        if (fracture == null || noscale) {
+            return signedWithOpacity(generator.noiseSigned(x * scl, z * scl));
         }
 
-        double fx = x + (localFracture.fractureSigned2D(x, z, caches) * signedFractureScale);
-        double fz = z + (localFracture.reseededForAxis(1).fractureSigned2D(x, z, caches) * signedFractureScale);
-        return signedWithOpacity(localGenerator.noiseSigned(fx * scl, fz * scl));
+        WarpChain chain = warpChain();
+        if (chain.isFollowed()) {
+            WarpChain.Scratch bent = chain.bend(x, z, true);
+            return signedWithOpacity(generator.noiseSigned(bent.u * scl, bent.v * scl));
+        }
+        double fx = x + (fracture.noiseFastSigned2D(x, z) * signedFractureScale);
+        double fz = z + (fracture.reseededForAxis(1).noiseFastSigned2D(x, z) * signedFractureScale);
+        return signedWithOpacity(generator.noiseSigned(fx * scl, fz * scl));
     }
 
-    private double getSignedNoise(double x, double y, double z, SignedCaches caches) {
+    private double getSignedNoise(double x, double y, double z) {
         double scl = effectiveScale;
-        NoiseGenerator localGenerator = generator;
-        CNG localFracture = fracture;
 
-        if (localFracture == null || noscale) {
-            return signedWithOpacity(localGenerator.noiseSigned(x * scl, y * scl, z * scl));
+        if (fracture == null || noscale) {
+            return signedWithOpacity(generator.noiseSigned(x * scl, y * scl, z * scl));
         }
 
-        double fx = x + (localFracture.fractureSigned3D(x, y, z, caches) * signedFractureScale);
-        double fy = y + (localFracture.reseededForAxis(1).fractureSigned2D(x, y, caches) * signedFractureScale);
-        double fz = z + (localFracture.reseededForAxis(2).fractureSigned3D(x, y, z, caches) * signedFractureScale);
-        return signedWithOpacity(localGenerator.noiseSigned(fx * scl, fy * scl, fz * scl));
+        WarpChain chain = warpChain();
+        if (chain.isFollowed()) {
+            WarpChain.Scratch bent = chain.bend(x, y, z, true);
+            return signedWithOpacity(generator.noiseSigned(bent.u * scl, bent.v * scl, bent.w * scl));
+        }
+        double fx = x + (fracture.noiseFastSigned3D(x, y, z) * signedFractureScale);
+        double fy = y + (fracture.reseededForAxis(1).noiseFastSigned2D(x, y) * signedFractureScale);
+        double fz = z + (fracture.reseededForAxis(2).noiseFastSigned3D(x, y, z) * signedFractureScale);
+        return signedWithOpacity(generator.noiseSigned(fx * scl, fy * scl, fz * scl));
     }
 
     private enum InjectorMode {

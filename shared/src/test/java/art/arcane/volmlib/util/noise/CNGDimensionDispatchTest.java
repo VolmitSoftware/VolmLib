@@ -94,11 +94,13 @@ public class CNGDimensionDispatchTest {
     @Test
     public void offsetsPreserveTheNativeCoordinatePlane() {
         long seed = 75L;
-        RNG random = new RNG(seed);
-        double offsetX = random.nextInt(Short.MIN_VALUE, Short.MAX_VALUE);
-        double offsetZ = random.nextInt(Short.MIN_VALUE, Short.MAX_VALUE);
         CoordinateNoise source = new CoordinateNoise();
-        CNG noise = new CNG(new RNG(9L), source.offset(seed), 1D, 1);
+        OffsetNoiseGenerator offset = source.offset(seed);
+        double offsetX = offset.getOffsetX();
+        double offsetZ = offset.getOffsetZ();
+        CNG noise = new CNG(new RNG(9L), offset, 1D, 1);
+
+        assertNotEquals(offsetX, offsetZ, EPSILON);
 
         assertEquals(source.noise(3D + offsetX), noise.noise(3D), EPSILON);
         assertEquals(source.noise(3D + offsetX, 7D + offsetZ), noise.noise(3D, 7D), EPSILON);

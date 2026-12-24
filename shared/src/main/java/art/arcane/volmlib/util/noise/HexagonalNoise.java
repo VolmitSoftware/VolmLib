@@ -1,71 +1,85 @@
 package art.arcane.volmlib.util.noise;
 
-abstract class HexagonalNoise implements NoiseGenerator {
-    protected static final double SQRT_3 = Math.sqrt(3D);
-    protected static final double SQRT_3_OVER_3 = SQRT_3 / 3D;
-    protected static final double TWO_OVER_THREE = 2D / 3D;
-    protected static final double ONE_THIRD = 1D / 3D;
-    protected static final double[] CHILD_Q = {0D, 4D / 9D, 2D / 9D, -2D / 9D, -4D / 9D, -2D / 9D, 2D / 9D};
-    protected static final double[] CHILD_R = {0D, -2D / 9D, 2D / 9D, 4D / 9D, 2D / 9D, -2D / 9D, -4D / 9D};
-    protected static final long CONST_X = 0x9E3779B97F4A7C15L;
-    protected static final long CONST_Z = 0xC2B2AE3D27D4EB4FL;
+import art.arcane.volmlib.util.math.RNG;
+
+/** Pointed-top hexagons of radius 1. A child is a hexagon of a third of the size, in the middle or at one of the corners. */
+abstract class HexagonalNoise implements NoiseGenerator, OctaveNoise {
+    static final double SQRT_3 = Math.sqrt(3D);
+    static final double THIRD = 1D / 3D;
+    static final int NO_CHILD = -1;
+    private static final double[] CHILD_Q = {0D, 4D / 9D, 2D / 9D, -2D / 9D, -4D / 9D, -2D / 9D, 2D / 9D};
+    private static final double[] CHILD_R = {0D, -2D / 9D, 2D / 9D, 4D / 9D, 2D / 9D, -2D / 9D, -4D / 9D};
+    private static final double HEAT_SCALE = 15D;
+
+    private final SimplexNoise heat;
+
+    HexagonalNoise(RNG random) {
+        heat = new SimplexNoise(random.lmax());
+    }
 
     @Override
-    public double noise(double x) {
+    public final void setOctaves(int octaves) {
+        heat.setOctaves(octaves);
+    }
+
+    @Override
+    public final double noise(double x) {
         return sample(x, 0D, 0D);
     }
 
     @Override
-    public double noise(double x, double z) {
+    public final double noise(double x, double z) {
         return sample(x, 0D, z);
     }
 
     @Override
-    public double noise(double x, double y, double z) {
+    public final double noise(double x, double y, double z) {
         return sample(x, y, z);
     }
 
     protected abstract double sample(double x, double y, double z);
 
-    protected static long roundQ(double q, double r) {
-        double cubeY = -q - r;
-        long roundedQ = Math.round(q);
-        long roundedR = Math.round(r);
-        long roundedY = Math.round(cubeY);
-        double qDiff = Math.abs(roundedQ - q);
-        double rDiff = Math.abs(roundedR - r);
-        double yDiff = Math.abs(roundedY - cubeY);
-        return qDiff > yDiff && qDiff > rDiff ? -roundedY - roundedR : roundedQ;
+    /** The color of a hexagon with this center. It slides through a flat field with the height. */
+    final double heat(double centerX, double y, double centerZ) {
+        return heat.noise((centerX + y * 0.6D) * HEAT_SCALE, (centerZ - y * 0.8D) * HEAT_SCALE);
     }
 
-    protected static long roundR(double q, double r) {
-        double cubeY = -q - r;
-        long roundedQ = Math.round(q);
-        long roundedR = Math.round(r);
-        long roundedY = Math.round(cubeY);
-        double qDiff = Math.abs(roundedQ - q);
-        double rDiff = Math.abs(roundedR - r);
-        double yDiff = Math.abs(roundedY - cubeY);
-        return !(qDiff > yDiff && qDiff > rDiff) && yDiff <= rDiff ? -roundedQ - roundedY : roundedR;
+    static double centerX(double q, double r) {
+        return SQRT_3 * (q + r * 0.5D);
     }
 
-    protected static long mix(long input) {
-        input = (input ^ (input >>> 33)) * 0xff51afd7ed558ccdL;
-        input = (input ^ (input >>> 33)) * 0xc4ceb9fe1a85ec53L;
-        return input ^ (input >>> 33);
+    static double centerZ(double r) {
+        return 1.5D * r;
     }
 
-    protected static int pickChildIndex(double localQ, double localR) {
-        for (int index = 0; index < CHILD_Q.length; index++) {
-            double deltaQ = localQ - CHILD_Q[index];
-            double deltaR = localR - CHILD_R[index];
-            double distance = Math.max(Math.abs((2D * deltaQ) + deltaR),
-                    Math.max(Math.abs(deltaQ + (2D * deltaR)), Math.abs(deltaQ - deltaR)));
-            if (distance <= ONE_THIRD) {
-                return index;
-            }
+    static double childQ(int child) {
+        return CHILD_Q[child];
+    }
+
+    static double childR(int child) {
+        return CHILD_R[child];
+    }
+
+    static int child(double q, double r) {
+        if (inChild(q, r)) {
+            return 0;
         }
+        double s = -q - r;
+        double alongQ = Math.abs(q);
+        double alongR = Math.abs(r);
+        double alongS = Math.abs(s);
+        int child;
+        if (alongQ >= alongR && alongQ >= alongS) {
+            child = q > 0D ? 1 : 4;
+        } else if (alongR >= alongS) {
+            child = r > 0D ? 3 : 6;
+        } else {
+            child = s > 0D ? 5 : 2;
+        }
+        return inChild(q - CHILD_Q[child], r - CHILD_R[child]) ? child : NO_CHILD;
+    }
 
-        return -1;
+    private static boolean inChild(double q, double r) {
+        return Math.abs(2D * q + r) <= THIRD && Math.abs(q + 2D * r) <= THIRD && Math.abs(q - r) <= THIRD;
     }
 }

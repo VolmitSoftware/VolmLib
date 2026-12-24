@@ -2,10 +2,10 @@ package art.arcane.volmlib.util.noise;
 
 import art.arcane.volmlib.util.math.RNG;
 
-public class SierpinskiTriangleNoise implements NoiseGenerator, OctaveNoise {
+public final class SierpinskiTriangleNoise implements NoiseGenerator, OctaveNoise {
     private static final double TRIANGLE_SIDE = 8D;
     private static final double INVERSE_HEIGHT = 2D / (Math.sqrt(3D) * TRIANGLE_SIDE);
-    private static final double HEAT_SCALE = 6D;
+    private static final double HEAT_SCALE = 5D;
     private static final int DEPTH = 4;
     private final SimplexNoise heat;
 
@@ -63,7 +63,7 @@ public class SierpinskiTriangleNoise implements NoiseGenerator, OctaveNoise {
     }
 
     private double sample(double x, double y, double z) {
-        double value = heat.noise(x * HEAT_SCALE, y * HEAT_SCALE, z * HEAT_SCALE);
+        double value = heat.noise((x + y * 0.6D) * HEAT_SCALE, (z - y * 0.8D) * HEAT_SCALE);
         return contains(x, z) ? (value * 0.65D) + 0.35D : value * 0.12D;
     }
 }

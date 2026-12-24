@@ -6,6 +6,8 @@ import org.jetbrains.annotations.NotNull;
 
 
 public class OffsetNoiseGenerator implements NoiseGenerator, OctaveNoise {
+    // The lattice hash repeats itself on the far side of its origin. No world reaches this far.
+    private static final int FAR = 1 << 26;
     private static final int GENERIC = 0;
     private static final int SIMPLEX = 1;
     private static final int PERLIN = 2;
@@ -21,6 +23,14 @@ public class OffsetNoiseGenerator implements NoiseGenerator, OctaveNoise {
     private final double oz;
 
     public OffsetNoiseGenerator(NoiseGenerator base, long seed) {
+        this(base, new RNG(seed));
+    }
+
+    private OffsetNoiseGenerator(NoiseGenerator base, RNG rng) {
+        this(base, farOffset(rng), farOffset(rng));
+    }
+
+    private OffsetNoiseGenerator(NoiseGenerator base, double ox, double oz) {
         this.base = base;
         this.simplexBase = base instanceof SimplexNoise simplex ? simplex : null;
         this.perlinBase = base instanceof PerlinNoise perlin ? perlin : null;
@@ -31,9 +41,17 @@ public class OffsetNoiseGenerator implements NoiseGenerator, OctaveNoise {
                 : fractalFbmSimplexBase != null ? FRACTAL_FBM_SIMPLEX
                 : vascularBase != null ? VASCULAR
                 : GENERIC;
-        RNG rng = new RNG(seed);
-        ox = rng.nextInt(Short.MIN_VALUE, Short.MAX_VALUE);
-        oz = rng.nextInt(Short.MIN_VALUE, Short.MAX_VALUE);
+        this.ox = ox;
+        this.oz = oz;
+    }
+
+    static double farOffset(RNG rng) {
+        return FAR + rng.nextInt(FAR * 16) / 16D;
+    }
+
+    /** Another noise moved by the same offsets. */
+    OffsetNoiseGenerator withBase(NoiseGenerator other) {
+        return new OffsetNoiseGenerator(other, ox, oz);
     }
 
     @Override

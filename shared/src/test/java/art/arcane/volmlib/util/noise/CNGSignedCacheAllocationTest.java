@@ -17,7 +17,7 @@ public class CNGSignedCacheAllocationTest {
         List<ScratchLease> others = new ArrayList<>();
         try {
             ScratchLease caches = soleIdleCaches(others);
-            CNG graph = CNG.signatureDouble(new RNG(17L));
+            CNG graph = CNG.signature(new RNG(17L));
             graph.noiseFastSigned2D(-37.25D, 91.75D);
             assertNotNull(field(caches, "owners2D"));
             assertNotNull(field(caches, "entries2D"));
@@ -42,7 +42,7 @@ public class CNGSignedCacheAllocationTest {
         List<ScratchLease> others = new ArrayList<>();
         try {
             ScratchLease caches = soleIdleCaches(others);
-            CNG graph = CNG.signatureDouble(new RNG(31L));
+            CNG graph = CNG.signature(new RNG(31L));
             graph.noiseFastSigned3D(-37.25D, -192.5D, 91.75D);
             assertNotNull(field(caches, "owners3D"));
             assertNotNull(field(caches, "entries3D"));

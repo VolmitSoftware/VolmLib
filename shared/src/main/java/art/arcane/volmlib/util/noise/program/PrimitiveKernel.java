@@ -2,18 +2,15 @@ package art.arcane.volmlib.util.noise.program;
 
 import art.arcane.volmlib.util.noise.CellHeightNoise;
 import art.arcane.volmlib.util.noise.CellularNoise;
-import art.arcane.volmlib.util.noise.CubicNoise;
 import art.arcane.volmlib.util.noise.FastNoiseDouble;
 import art.arcane.volmlib.util.noise.FlatNoise;
-import art.arcane.volmlib.util.noise.FractalBillowPerlinNoise;
 import art.arcane.volmlib.util.noise.FractalBillowSimplexNoise;
-import art.arcane.volmlib.util.noise.FractalCubicNoise;
 import art.arcane.volmlib.util.noise.FractalFBMSimplexNoise;
 import art.arcane.volmlib.util.noise.FractalRigidMultiSimplexNoise;
 import art.arcane.volmlib.util.noise.GlobNoise;
-import art.arcane.volmlib.util.noise.InterpolatedNoise;
 import art.arcane.volmlib.util.noise.NoiseGenerator;
 import art.arcane.volmlib.util.noise.OffsetNoiseGenerator;
+import art.arcane.volmlib.util.noise.PatternBatch;
 import art.arcane.volmlib.util.noise.PerlinNoise;
 import art.arcane.volmlib.util.noise.SimplexNoise;
 import art.arcane.volmlib.util.noise.VascularNoise;
@@ -57,15 +54,15 @@ public abstract class PrimitiveKernel {
             FractalFBMSimplexNoise fbm = (FractalFBMSimplexNoise) base;
             return new FbmSimplexKernel(spec(PrimitiveKind.FBM_SIMPLEX, fbm.getFastNoise(), offset, 1, 1D), fbm);
         }
-        if (type == CellularNoise.class) {
+        if (type == CellularNoise.class && ((CellularNoise) base).getOctaves() == 1) {
             CellularNoise cellular = (CellularNoise) base;
             return new CellularKernel(spec(PrimitiveKind.CELLULAR, cellular.getFastNoise(), offset, 1, 1D), cellular);
         }
-        if (type == VascularNoise.class) {
+        if (type == VascularNoise.class && ((VascularNoise) base).getOctaves() == 1) {
             VascularNoise vascular = (VascularNoise) base;
             return new VascularKernel(spec(PrimitiveKind.VASCULAR, vascular.getFastNoise(), offset, 1, 1D), vascular);
         }
-        if (type == GlobNoise.class) {
+        if (type == GlobNoise.class && ((GlobNoise) base).getOctaves() == 1) {
             GlobNoise glob = (GlobNoise) base;
             return new GlobKernel(spec(PrimitiveKind.GLOB, glob.getFastNoise(), offset, 1, 1D), glob);
         }
@@ -76,34 +73,15 @@ public abstract class PrimitiveKernel {
         if (type == FractalRigidMultiSimplexNoise.class) {
             return new OffsetCallKernel(spec(PrimitiveKind.RIGID_MULTI_SIMPLEX, ((FractalRigidMultiSimplexNoise) base).getFastNoise(), offset, 1, 1D), base);
         }
-        if (type == FractalBillowPerlinNoise.class) {
-            return new OffsetCallKernel(spec(PrimitiveKind.BILLOW_PERLIN, ((FractalBillowPerlinNoise) base).getFastNoise(), offset, 1, 1D), base);
-        }
-        if (type == CubicNoise.class) {
-            return new OffsetCallKernel(spec(PrimitiveKind.CUBIC, ((CubicNoise) base).getFastNoise(), offset, 1, 1D), base);
-        }
-        if (type == FractalCubicNoise.class) {
-            return new OffsetCallKernel(spec(PrimitiveKind.FRACTAL_CUBIC, ((FractalCubicNoise) base).getFastNoise(), offset, 1, 1D), base);
-        }
-        if (type == CellHeightNoise.class) {
+        if (type == CellHeightNoise.class && ((CellHeightNoise) base).getOctaves() == 1) {
             return new OffsetCallKernel(spec(PrimitiveKind.CELL_HEIGHT, ((CellHeightNoise) base).getFastNoise(), offset, 1, 1D), base);
         }
         if (type == FlatNoise.class) {
             long signature = new SignatureHasher().add(PrimitiveKind.FLAT.ordinal()).add(offset.getOffsetX()).add(offset.getOffsetZ()).value();
             return new OffsetCallKernel(new KernelSpec(PrimitiveKind.FLAT, null, offset.getOffsetX(), offset.getOffsetZ(), signature), base);
         }
-        if (type == InterpolatedNoise.class) {
-            InterpolatedNoise interpolated = (InterpolatedNoise) base;
-            long signature = new SignatureHasher().add(PrimitiveKind.INTERPOLATED.ordinal())
-                    .add(interpolated.getMethod().ordinal())
-                    .add(interpolated.getCoordinateScale())
-                    .add(of(interpolated.getGenerator()).signature())
-                    .add(offset.getOffsetX())
-                    .add(offset.getOffsetZ())
-                    .value();
-            return new OffsetCallKernel(new KernelSpec(PrimitiveKind.INTERPOLATED, null, offset.getOffsetX(), offset.getOffsetZ(), signature), base);
-        }
-        return new GenericKernel(generator);
+        PatternBatch batch = PatternBatch.of(base);
+        return batch == null ? new GenericKernel(generator) : new PatternKernel(offset, batch);
     }
 
     public PrimitiveKind kind() {
@@ -840,7 +818,7 @@ public abstract class PrimitiveKernel {
         }
     }
 
-    static final class GenericKernel extends PrimitiveKernel {
+    static class GenericKernel extends PrimitiveKernel {
         private final NoiseGenerator generator;
 
         GenericKernel(NoiseGenerator generator) {

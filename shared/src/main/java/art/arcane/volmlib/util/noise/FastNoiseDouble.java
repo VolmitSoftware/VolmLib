@@ -22,11 +22,12 @@ import art.arcane.volmlib.util.math.Vector3f;
 
 public class FastNoiseDouble {
     private static final double[] GRAD_2D = {-1D, -1D, 1D, -1D, -1D, 1D, 1D, 1D, 0D, -1D, -1D, 0D, 0D, 1D, 1D, 0D};
+    private static final long ONE_BITS = Double.doubleToRawLongBits(1D);
     private static final double[] GRAD_3D = {
-            1D, 1D, 0D, -1D, 1D, 0D, 1D, -1D, 0D, -1D, -1D, 0D,
-            1D, 0D, 1D, -1D, 0D, 1D, 1D, 0D, -1D, -1D, 0D, -1D,
-            0D, 1D, 1D, 0D, -1D, 1D, 0D, 1D, -1D, 0D, -1D, -1D,
-            1D, 1D, 0D, 0D, -1D, 1D, -1D, 1D, 0D, 0D, -1D, -1D
+            1D, 1D, 0D, 0D, -1D, 1D, 0D, 0D, 1D, -1D, 0D, 0D, -1D, -1D, 0D, 0D,
+            1D, 0D, 1D, 0D, -1D, 0D, 1D, 0D, 1D, 0D, -1D, 0D, -1D, 0D, -1D, 0D,
+            0D, 1D, 1D, 0D, 0D, -1D, 1D, 0D, 0D, 1D, -1D, 0D, 0D, -1D, -1D, 0D,
+            1D, 1D, 0D, 0D, 0D, -1D, 1D, 0D, -1D, 1D, 0D, 0D, 0D, -1D, -1D, 0D
     };
     private static final Double2[] CELL_2D = {new Double2(-0.4313539279f, 0.1281943404f), new Double2(-0.1733316799f, 0.415278375f), new Double2(-0.2821957395f, -0.3505218461f), new Double2(-0.2806473808f, 0.3517627718f), new Double2(0.3125508975f, -0.3237467165f), new Double2(0.3383018443f, -0.2967353402f), new Double2(-0.4393982022f, -0.09710417025f), new Double2(-0.4460443703f, -0.05953502905f), new Double2(-0.302223039f, 0.3334085102f), new Double2(-0.212681052f, -0.3965687458f), new Double2(-0.2991156529f, 0.3361990872f), new Double2(0.2293323691f, 0.3871778202f), new Double2(0.4475439151f, -0.04695150755f), new Double2(0.1777518f, 0.41340573f), new Double2(0.1688522499f, -0.4171197882f), new Double2(-0.0976597166f, 0.4392750616f), new Double2(0.08450188373f, 0.4419948321f), new Double2(-0.4098760448f, -0.1857461384f), new Double2(0.3476585782f, -0.2857157906f), new Double2(-0.3350670039f, -0.30038326f), new Double2(0.2298190031f, -0.3868891648f), new Double2(-0.01069924099f, 0.449872789f), new Double2(-0.4460141246f, -0.05976119672f), new Double2(0.3650293864f, 0.2631606867f), new Double2(-0.349479423f, 0.2834856838f), new Double2(-0.4122720642f, 0.1803655873f), new Double2(-0.267327811f, 0.3619887311f), new Double2(0.322124041f, -0.3142230135f), new Double2(0.2880445931f, -0.3457315612f), new Double2(0.3892170926f, -0.2258540565f), new Double2(0.4492085018f, -0.02667811596f), new Double2(-0.4497724772f, 0.01430799601f), new Double2(0.1278175387f, -0.4314657307f), new Double2(-0.03572100503f, 0.4485799926f), new Double2(-0.4297407068f, -0.1335025276f), new Double2(-0.3217817723f, 0.3145735065f), new Double2(-0.3057158873f, 0.3302087162f), new Double2(-0.414503978f, 0.1751754899f), new Double2(-0.3738139881f, 0.2505256519f), new Double2(0.2236891408f, -0.3904653228f), new Double2(0.002967775577f, -0.4499902136f), new Double2(0.1747128327f, -0.4146991995f), new Double2(-0.4423772489f, -0.08247647938f), new Double2(-0.2763960987f, -0.355112935f), new Double2(-0.4019385906f, -0.2023496216f), new Double2(0.3871414161f, -0.2293938184f), new Double2(-0.430008727f, 0.1326367019f), new Double2(-0.03037574274f, -0.4489736231f), new Double2(-0.3486181573f, 0.2845441624f), new Double2(0.04553517144f, -0.4476902368f), new Double2(-0.0375802926f, 0.4484280562f), new Double2(0.3266408905f, 0.3095250049f), new Double2(0.06540017593f, -0.4452222108f), new Double2(0.03409025829f, 0.448706869f), new Double2(-0.4449193635f, 0.06742966669f), new Double2(-0.4255936157f, -0.1461850686f), new Double2(0.449917292f, 0.008627302568f), new Double2(0.05242606404f, 0.4469356864f), new Double2(-0.4495305179f, -0.02055026661f), new Double2(-0.1204775703f, 0.4335725488f), new Double2(-0.341986385f, -0.2924813028f), new Double2(0.3865320182f, 0.2304191809f), new Double2(0.04506097811f, -0.447738214f), new Double2(-0.06283465979f, 0.4455915232f), new Double2(0.3932600341f, -0.2187385324f), new Double2(0.4472261803f, -0.04988730975f), new Double2(0.3753571011f, -0.2482076684f), new Double2(-0.273662295f, 0.357223947f), new Double2(0.1700461538f, 0.4166344988f), new Double2(0.4102692229f, 0.1848760794f), new Double2(0.323227187f, -0.3130881435f), new Double2(-0.2882310238f, -0.3455761521f), new Double2(0.2050972664f, 0.4005435199f), new Double2(0.4414085979f, -0.08751256895f), new Double2(-0.1684700334f, 0.4172743077f), new Double2(-0.003978032396f, 0.4499824166f), new Double2(-0.2055133639f, 0.4003301853f), new Double2(-0.006095674897f, -0.4499587123f), new Double2(-0.1196228124f, -0.4338091548f), new Double2(0.3901528491f, -0.2242337048f), new Double2(0.01723531752f, 0.4496698165f), new Double2(-0.3015070339f, 0.3340561458f), new Double2(-0.01514262423f, -0.4497451511f), new Double2(-0.4142574071f, -0.1757577897f), new Double2(-0.1916377265f, -0.4071547394f), new Double2(0.3749248747f, 0.2488600778f), new Double2(-0.2237774255f, 0.3904147331f), new Double2(-0.4166343106f, -0.1700466149f), new Double2(0.3619171625f, 0.267424695f), new Double2(0.1891126846f, -0.4083336779f), new Double2(-0.3127425077f, 0.323561623f), new Double2(-0.3281807787f, 0.307891826f), new Double2(-0.2294806661f, 0.3870899429f), new Double2(-0.3445266136f, 0.2894847362f), new Double2(-0.4167095422f, -0.1698621719f), new Double2(-0.257890321f, -0.3687717212f), new Double2(-0.3612037825f, 0.2683874578f), new Double2(0.2267996491f, 0.3886668486f), new Double2(0.207157062f, 0.3994821043f), new Double2(0.08355176718f, -0.4421754202f), new Double2(-0.4312233307f, 0.1286329626f), new Double2(0.3257055497f, 0.3105090899f), new Double2(0.177701095f, -0.4134275279f), new Double2(-0.445182522f, 0.06566979625f), new Double2(0.3955143435f, 0.2146355146f), new Double2(-0.4264613988f, 0.1436338239f), new Double2(-0.3793799665f, -0.2420141339f), new Double2(0.04617599081f, -0.4476245948f), new Double2(-0.371405428f, -0.2540826796f), new Double2(0.2563570295f, -0.3698392535f), new Double2(0.03476646309f, 0.4486549822f), new Double2(-0.3065454405f, 0.3294387544f), new Double2(-0.2256979823f, 0.3893076172f), new Double2(0.4116448463f, -0.1817925206f), new Double2(-0.2907745828f, -0.3434387019f), new Double2(0.2842278468f, -0.348876097f), new Double2(0.3114589359f, -0.3247973695f), new Double2(0.4464155859f, -0.0566844308f), new Double2(-0.3037334033f, -0.3320331606f), new Double2(0.4079607166f, 0.1899159123f), new Double2(-0.3486948919f, -0.2844501228f), new Double2(0.3264821436f, 0.3096924441f), new Double2(0.3211142406f, 0.3152548881f), new Double2(0.01183382662f, 0.4498443737f), new Double2(0.4333844092f, 0.1211526057f), new Double2(0.3118668416f, 0.324405723f), new Double2(-0.272753471f, 0.3579183483f), new Double2(-0.422228622f, -0.1556373694f), new Double2(-0.1009700099f, -0.4385260051f), new Double2(-0.2741171231f, -0.3568750521f), new Double2(-0.1465125133f, 0.4254810025f), new Double2(0.2302279044f, -0.3866459777f), new Double2(-0.3699435608f, 0.2562064828f), new Double2(0.105700352f, -0.4374099171f), new Double2(-0.2646713633f, 0.3639355292f), new Double2(0.3521828122f, 0.2801200935f), new Double2(-0.1864187807f, -0.4095705534f), new Double2(0.1994492955f, -0.4033856449f), new Double2(0.3937065066f, 0.2179339044f), new Double2(-0.3226158377f, 0.3137180602f), new Double2(0.3796235338f, 0.2416318948f), new Double2(0.1482921929f, 0.4248640083f), new Double2(-0.407400394f, 0.1911149365f), new Double2(0.4212853031f, 0.1581729856f), new Double2(-0.2621297173f, 0.3657704353f), new Double2(-0.2536986953f, -0.3716678248f), new Double2(-0.2100236383f, 0.3979825013f), new Double2(0.3624152444f, 0.2667493029f), new Double2(-0.3645038479f, -0.2638881295f), new Double2(0.2318486784f, 0.3856762766f), new Double2(-0.3260457004f, 0.3101519002f), new Double2(-0.2130045332f, -0.3963950918f), new Double2(0.3814998766f, -0.2386584257f), new Double2(-0.342977305f, 0.2913186713f), new Double2(-0.4355865605f, 0.1129794154f), new Double2(-0.2104679605f, 0.3977477059f), new Double2(0.3348364681f, -0.3006402163f), new Double2(0.3430468811f, 0.2912367377f), new Double2(-0.2291836801f, -0.3872658529f), new Double2(0.2547707298f, -0.3709337882f), new Double2(0.4236174945f, -0.151816397f), new Double2(-0.15387742f, 0.4228731957f), new Double2(-0.4407449312f, 0.09079595574f), new Double2(-0.06805276192f, -0.444824484f), new Double2(0.4453517192f, -0.06451237284f), new Double2(0.2562464609f, -0.3699158705f), new Double2(0.3278198355f, -0.3082761026f), new Double2(-0.4122774207f, -0.1803533432f), new Double2(0.3354090914f, -0.3000012356f), new Double2(0.446632869f, -0.05494615882f), new Double2(-0.1608953296f, 0.4202531296f), new Double2(-0.09463954939f, 0.4399356268f), new Double2(-0.02637688324f, -0.4492262904f), new Double2(0.447102804f, -0.05098119915f), new Double2(-0.4365670908f, 0.1091291678f), new Double2(-0.3959858651f, 0.2137643437f), new Double2(-0.4240048207f, -0.1507312575f), new Double2(-0.3882794568f, 0.2274622243f), new Double2(-0.4283652566f, -0.1378521198f), new Double2(0.3303888091f, 0.305521251f), new Double2(0.3321434919f, -0.3036127481f), new Double2(-0.413021046f, -0.1786438231f), new Double2(0.08403060337f, -0.4420846725f), new Double2(-0.3822882919f, 0.2373934748f), new Double2(-0.3712395594f, -0.2543249683f), new Double2(0.4472363971f, -0.04979563372f), new Double2(-0.4466591209f, 0.05473234629f), new Double2(0.0486272539f, -0.4473649407f), new Double2(-0.4203101295f, -0.1607463688f), new Double2(0.2205360833f, 0.39225481f), new Double2(-0.3624900666f, 0.2666476169f), new Double2(-0.4036086833f, -0.1989975647f), new Double2(0.2152727807f, 0.3951678503f), new Double2(-0.4359392962f, -0.1116106179f), new Double2(0.4178354266f, 0.1670735057f), new Double2(0.2007630161f, 0.4027334247f), new Double2(-0.07278067175f, -0.4440754146f), new Double2(0.3644748615f, -0.2639281632f), new Double2(-0.4317451775f, 0.126870413f), new Double2(-0.297436456f, 0.3376855855f), new Double2(-0.2998672222f, 0.3355289094f), new Double2(-0.2673674124f, 0.3619594822f), new Double2(0.2808423357f, 0.3516071423f), new Double2(0.3498946567f, 0.2829730186f), new Double2(-0.2229685561f, 0.390877248f), new Double2(0.3305823267f, 0.3053118493f), new Double2(-0.2436681211f, -0.3783197679f), new Double2(-0.03402776529f, 0.4487116125f), new Double2(-0.319358823f, 0.3170330301f), new Double2(0.4454633477f, -0.06373700535f), new Double2(0.4483504221f, 0.03849544189f), new Double2(-0.4427358436f, -0.08052932871f), new Double2(0.05452298565f, 0.4466847255f), new Double2(-0.2812560807f, 0.3512762688f), new Double2(0.1266696921f, 0.4318041097f), new Double2(-0.3735981243f, 0.2508474468f), new Double2(0.2959708351f, -0.3389708908f), new Double2(-0.3714377181f, 0.254035473f), new Double2(-0.404467102f, -0.1972469604f), new Double2(0.1636165687f, -0.419201167f), new Double2(0.3289185495f, -0.3071035458f), new Double2(-0.2494824991f, -0.3745109914f), new Double2(0.03283133272f, 0.4488007393f), new Double2(-0.166306057f, -0.4181414777f), new Double2(-0.106833179f, 0.4371346153f), new Double2(0.06440260376f, -0.4453676062f), new Double2(-0.4483230967f, 0.03881238203f), new Double2(-0.421377757f, -0.1579265206f), new Double2(0.05097920662f, -0.4471030312f), new Double2(0.2050584153f, -0.4005634111f), new Double2(0.4178098529f, -0.167137449f), new Double2(-0.3565189504f, -0.2745801121f), new Double2(0.4478398129f, 0.04403977727f), new Double2(-0.3399999602f, -0.2947881053f), new Double2(0.3767121994f, 0.2461461331f), new Double2(-0.3138934434f, 0.3224451987f), new Double2(-0.1462001792f, -0.4255884251f), new Double2(0.3970290489f, -0.2118205239f), new Double2(0.4459149305f, -0.06049689889f), new Double2(-0.4104889426f, -0.1843877112f), new Double2(0.1475103971f, -0.4251360756f), new Double2(0.09258030352f, 0.4403735771f), new Double2(-0.1589664637f, -0.4209865359f), new Double2(0.2482445008f, 0.3753327428f), new Double2(0.4383624232f, -0.1016778537f), new Double2(0.06242802956f, 0.4456486745f), new Double2(0.2846591015f, -0.3485243118f), new Double2(-0.344202744f, -0.2898697484f), new Double2(0.1198188883f, -0.4337550392f), new Double2(-0.243590703f, 0.3783696201f), new Double2(0.2958191174f, -0.3391033025f), new Double2(-0.1164007991f, 0.4346847754f), new Double2(0.1274037151f, -0.4315881062f), new Double2(0.368047306f, 0.2589231171f), new Double2(0.2451436949f, 0.3773652989f), new Double2(-0.4314509715f, 0.12786735f),
     };
@@ -38,15 +39,15 @@ public class FastNoiseDouble {
     private static final double[] CELL_3D_Y = extractCell3DComponent(1);
     private static final double[] CELL_3D_Z = extractCell3DComponent(2);
     // Hashing
-    private final static long X_PRIME = 1619;
-    private final static long Y_PRIME = 31337;
-    private final static long Z_PRIME = 6971;
+    final static long X_PRIME = 1619;
+    final static long Y_PRIME = 31337;
+    final static long Z_PRIME = 6971;
     private final static long W_PRIME = 1013;
-    private final static double F3 = 1.0 / 3.0;
-    private final static double G3 = 1.0 / 6.0;
-    private final static double G33 = G3 * 3 - 1;
-    private final static double F2 = 0.5 * (Math.sqrt(3.0) - 1.0);
-    private final static double G2 = (3.0 - Math.sqrt(3.0)) / 6.0;
+    final static double F3 = 1.0 / 3.0;
+    final static double G3 = 1.0 / 6.0;
+    final static double G33 = G3 * 3 - 1;
+    final static double F2 = 0.5 * (Math.sqrt(3.0) - 1.0);
+    final static double G2 = (3.0 - Math.sqrt(3.0)) / 6.0;
     private static final byte[] SIMPLEX_4D = {0, 1, 2, 3, 0, 1, 3, 2, 0, 0, 0, 0, 0, 2, 3, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3, 0, 0, 2, 1, 3, 0, 0, 0, 0, 0, 3, 1, 2, 0, 3, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 3, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 0, 3, 0, 0, 0, 0, 1, 3, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 3, 0, 1, 2, 3, 1, 0, 1, 0, 2, 3, 1, 0, 3, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 3, 1, 0, 0, 0, 0, 2, 1, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 1, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 1, 2, 3, 0, 2, 1, 0, 0, 0, 0, 3, 1, 2, 0, 2, 1, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 1, 0, 2, 0, 0, 0, 0, 3, 2, 0, 1, 3, 2, 1, 0
     };
     private final static double F4 = (2.23606797 - 1.0) / 4.0;
@@ -81,7 +82,7 @@ public class FastNoiseDouble {
         return 0;
     }
 
-    private static long fastFloor(double f) {
+    static long fastFloor(double f) {
         return (long) Math.floor(f);
     }
 
@@ -89,15 +90,15 @@ public class FastNoiseDouble {
         return (f >= 0) ? (long) (f + 0.5) : (long) (f - 0.5);
     }
 
-    private static double lerp(double a, double b, double t) {
+    static double lerp(double a, double b, double t) {
         return a + t * (b - a);
     }
 
-    private static double longerpHermiteFunc(double t) {
+    static double longerpHermiteFunc(double t) {
         return t * t * (3 - 2 * t);
     }
 
-    private static double longerpQulongicFunc(double t) {
+    static double longerpQulongicFunc(double t) {
         return t * t * t * (t * (t * 6 - 15) + 10);
     }
 
@@ -188,10 +189,10 @@ public class FastNoiseDouble {
     }
 
     private static double GradCoord2D(long seed, long x, long y, double xd, double yd) {
-        long hash = seed;
-        hash ^= X_PRIME * x;
-        hash ^= Y_PRIME * y;
+        return gradient2D(seed ^ X_PRIME * x ^ Y_PRIME * y, xd, yd);
+    }
 
+    static double gradient2D(long hash, double xd, double yd) {
         hash = hash * hash * hash * 60493;
         hash = (hash >> 13) ^ hash;
 
@@ -200,15 +201,14 @@ public class FastNoiseDouble {
     }
 
     private static double GradCoord3D(long seed, long x, long y, long z, double xd, double yd, double zd) {
-        long hash = seed;
-        hash ^= X_PRIME * x;
-        hash ^= Y_PRIME * y;
-        hash ^= Z_PRIME * z;
+        return gradient3D(seed ^ X_PRIME * x ^ Y_PRIME * y ^ Z_PRIME * z, xd, yd, zd);
+    }
 
+    static double gradient3D(long hash, double xd, double yd, double zd) {
         hash = hash * hash * hash * 60493;
         hash = (hash >> 13) ^ hash;
 
-        int gradientIndex = ((int) (hash & 15)) * 3;
+        int gradientIndex = ((int) hash & 15) << 2;
         return (xd * GRAD_3D[gradientIndex]) + (yd * GRAD_3D[gradientIndex + 1]) + (zd * GRAD_3D[gradientIndex + 2]);
     }
 
@@ -1006,7 +1006,7 @@ public class FastNoiseDouble {
         return SingleSimplex(m_seed, x * m_frequency, y * m_frequency, z * m_frequency);
     }
 
-    private double SingleSimplex(long seed, double x, double y, double z) {
+    private static double SingleSimplex(long seed, double x, double y, double z) {
         double t = (x + y + z) * F3;
         long i = fastFloor(x + t);
         long j = fastFloor(y + t);
@@ -1017,105 +1017,54 @@ public class FastNoiseDouble {
         double y0 = y - (j - t);
         double z0 = z - (k - t);
 
-        long i1, j1, k1;
-        long i2, j2, k2;
+        // All ones where the first coordinate is the smaller one; adding 0 keeps -0 from counting as smaller.
+        long xBelowY = Double.doubleToRawLongBits(x0 - y0 + 0D) >> 63;
+        long yBelowZ = Double.doubleToRawLongBits(y0 - z0 + 0D) >> 63;
+        long xBelowZ = Double.doubleToRawLongBits(x0 - z0 + 0D) >> 63;
+        long i1 = ~(xBelowY | xBelowZ);
+        long j1 = xBelowY & ~yBelowZ;
+        long k1 = ~(i1 | j1);
+        long i2 = ~(xBelowY & xBelowZ);
+        long j2 = xBelowY | ~yBelowZ;
+        long k2 = ~(i2 & j2);
 
-        if (x0 >= y0) {
-            if (y0 >= z0) {
-                i1 = 1;
-                j1 = 0;
-                k1 = 0;
-                i2 = 1;
-                j2 = 1;
-                k2 = 0;
-            } else if (x0 >= z0) {
-                i1 = 1;
-                j1 = 0;
-                k1 = 0;
-                i2 = 1;
-                j2 = 0;
-                k2 = 1;
-            } else // x0 < z0
-            {
-                i1 = 0;
-                j1 = 0;
-                k1 = 1;
-                i2 = 1;
-                j2 = 0;
-                k2 = 1;
-            }
-        } else // x0 < y0
-        {
-            if (y0 < z0) {
-                i1 = 0;
-                j1 = 0;
-                k1 = 1;
-                i2 = 0;
-                j2 = 1;
-                k2 = 1;
-            } else if (x0 < z0) {
-                i1 = 0;
-                j1 = 1;
-                k1 = 0;
-                i2 = 0;
-                j2 = 1;
-                k2 = 1;
-            } else // x0 >= z0
-            {
-                i1 = 0;
-                j1 = 1;
-                k1 = 0;
-                i2 = 1;
-                j2 = 1;
-                k2 = 0;
-            }
-        }
-
-        double x1 = x0 - i1 + G3;
-        double y1 = y0 - j1 + G3;
-        double z1 = z0 - k1 + G3;
-        double x2 = x0 - i2 + F3;
-        double y2 = y0 - j2 + F3;
-        double z2 = z0 - k2 + F3;
+        double x1 = x0 - oneIf(i1) + G3;
+        double y1 = y0 - oneIf(j1) + G3;
+        double z1 = z0 - oneIf(k1) + G3;
+        double x2 = x0 - oneIf(i2) + F3;
+        double y2 = y0 - oneIf(j2) + F3;
+        double z2 = z0 - oneIf(k2) + F3;
         double x3 = x0 + G33;
         double y3 = y0 + G33;
         double z3 = z0 + G33;
 
-        double n0, n1, n2, n3;
+        long hashX = X_PRIME * i;
+        long hashY = Y_PRIME * j;
+        long hashZ = Z_PRIME * k;
+        double n0 = simplexFalloff(x0, y0, z0) * gradient3D(seed ^ hashX ^ hashY ^ hashZ, x0, y0, z0);
+        double n1 = simplexFalloff(x1, y1, z1) * gradient3D(seed ^ (hashX + (X_PRIME & i1))
+                ^ (hashY + (Y_PRIME & j1)) ^ (hashZ + (Z_PRIME & k1)), x1, y1, z1);
+        double n2 = simplexFalloff(x2, y2, z2) * gradient3D(seed ^ (hashX + (X_PRIME & i2))
+                ^ (hashY + (Y_PRIME & j2)) ^ (hashZ + (Z_PRIME & k2)), x2, y2, z2);
+        double n3 = simplexFalloff(x3, y3, z3) * gradient3D(seed ^ (hashX + X_PRIME)
+                ^ (hashY + Y_PRIME) ^ (hashZ + Z_PRIME), x3, y3, z3);
+        return 32 * (n0 + n1 + n2 + n3 + 0D);
+    }
 
-        t = 0.6 - x0 * x0 - y0 * y0 - z0 * z0;
-        if (t < 0)
-            n0 = 0;
-        else {
-            t *= t;
-            n0 = t * t * GradCoord3D(seed, i, j, k, x0, y0, z0);
-        }
+    static double oneIf(long mask) {
+        return Double.longBitsToDouble(mask & ONE_BITS);
+    }
 
-        t = 0.6 - x1 * x1 - y1 * y1 - z1 * z1;
-        if (t < 0)
-            n1 = 0;
-        else {
-            t *= t;
-            n1 = t * t * GradCoord3D(seed, i + i1, j + j1, k + k1, x1, y1, z1);
-        }
+    static double simplexFalloff(double x, double y, double z) {
+        double t = Math.max(0D, 0.6 - x * x - y * y - z * z);
+        t *= t;
+        return t * t;
+    }
 
-        t = 0.6 - x2 * x2 - y2 * y2 - z2 * z2;
-        if (t < 0)
-            n2 = 0;
-        else {
-            t *= t;
-            n2 = t * t * GradCoord3D(seed, i + i2, j + j2, k + k2, x2, y2, z2);
-        }
-
-        t = 0.6 - x3 * x3 - y3 * y3 - z3 * z3;
-        if (t < 0)
-            n3 = 0;
-        else {
-            t *= t;
-            n3 = t * t * GradCoord3D(seed, i + 1, j + 1, k + 1, x3, y3, z3);
-        }
-
-        return 32 * (n0 + n1 + n2 + n3);
+    static double simplexFalloff(double x, double y) {
+        double t = Math.max(0D, 0.5 - x * x - y * y);
+        t *= t;
+        return t * t;
     }
 
     public double GetSimplexFractal(double x, double y) {
@@ -1181,59 +1130,29 @@ public class FastNoiseDouble {
         return SingleSimplex(m_seed, x * m_frequency, y * m_frequency);
     }
 
-    private double SingleSimplex(long seed, double x, double y) {
+    private static double SingleSimplex(long seed, double x, double y) {
         double t = (x + y) * F2;
         long i = fastFloor(x + t);
         long j = fastFloor(y + t);
 
         t = (i + j) * G2;
-        double X0 = i - t;
-        double Y0 = j - t;
+        double x0 = x - (i - t);
+        double y0 = y - (j - t);
 
-        double x0 = x - X0;
-        double y0 = y - Y0;
-
-        long i1, j1;
-        if (x0 > y0) {
-            i1 = 1;
-            j1 = 0;
-        } else {
-            i1 = 0;
-            j1 = 1;
-        }
-
-        double x1 = x0 - i1 + G2;
-        double y1 = y0 - j1 + G2;
+        // All ones where the middle corner is the one along x.
+        long alongX = Double.doubleToRawLongBits(y0 - x0) >> 63;
+        double x1 = x0 - oneIf(alongX) + G2;
+        double y1 = y0 - oneIf(~alongX) + G2;
         double x2 = x0 - 1 + (2 * G2);
         double y2 = y0 - 1 + (2 * G2);
 
-        double n0, n1, n2;
-
-        t = 0.5 - x0 * x0 - y0 * y0;
-        if (t < 0)
-            n0 = 0;
-        else {
-            t *= t;
-            n0 = t * t * GradCoord2D(seed, i, j, x0, y0);
-        }
-
-        t = 0.5 - x1 * x1 - y1 * y1;
-        if (t < 0)
-            n1 = 0;
-        else {
-            t *= t;
-            n1 = t * t * GradCoord2D(seed, i + i1, j + j1, x1, y1);
-        }
-
-        t = 0.5 - x2 * x2 - y2 * y2;
-        if (t < 0)
-            n2 = 0;
-        else {
-            t *= t;
-            n2 = t * t * GradCoord2D(seed, i + 1, j + 1, x2, y2);
-        }
-
-        return 50 * (n0 + n1 + n2);
+        long hashX = X_PRIME * i;
+        long hashY = Y_PRIME * j;
+        double n0 = simplexFalloff(x0, y0) * gradient2D(seed ^ hashX ^ hashY, x0, y0);
+        double n1 = simplexFalloff(x1, y1) * gradient2D(seed ^ (hashX + (X_PRIME & alongX))
+                ^ (hashY + (Y_PRIME & ~alongX)), x1, y1);
+        double n2 = simplexFalloff(x2, y2) * gradient2D(seed ^ (hashX + X_PRIME) ^ (hashY + Y_PRIME), x2, y2);
+        return 50 * (n0 + n1 + n2 + 0D);
     }
 
     public double GetSimplex(double x, double y, double z, double w) {

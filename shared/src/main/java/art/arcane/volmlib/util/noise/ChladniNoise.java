@@ -18,10 +18,10 @@ public final class ChladniNoise extends PatternNoise {
     protected double sample(double x, double y, double z) {
         double u = (x + phase) * Math.PI;
         double v = (z + phase) * Math.PI;
-        double first = Math.cos(firstMode * u) * Math.cos(secondMode * v);
-        double second = Math.cos(secondMode * u) * Math.cos(firstMode * v);
-        double field = first * Math.cos(y * Math.PI * 0.5D)
-                - second * Math.cos(y * Math.PI * 0.75D);
+        double first = Waves.cos(firstMode * u) * Waves.cos(secondMode * v);
+        double second = Waves.cos(secondMode * u) * Waves.cos(firstMode * v);
+        double field = first * Waves.cos(y * Math.PI * 0.5D)
+                - second * Waves.cos(y * Math.PI * 0.75D);
         double node = Math.max(0D, 1D - Math.abs(field) / width);
         return node * node * (3D - 2D * node);
     }

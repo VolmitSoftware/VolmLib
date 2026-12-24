@@ -110,7 +110,7 @@ final class NoiseBackendSelfTest {
                 NoiseType.FRACTAL_RIGID_MULTI_SIMPLEX, NoiseType.CELLULAR, NoiseType.VASCULAR, NoiseType.GLOB, NoiseType.WHITE};
         for (NoiseType type : primitives) {
             cases.add(new Case(type.name(), seed -> style(new CNG(new RNG(seed), type, 1D, 1), type.getCoordinateScale(), 0.73D)));
-            cases.add(new Case("signature:" + type.name(), seed -> style(CNG.signatureDouble(new RNG(seed), type), type.getCoordinateScale(), 0.9D)));
+            cases.add(new Case("signature:" + type.name(), seed -> style(CNG.signature(new RNG(seed), type), type.getCoordinateScale(), 0.9D)));
         }
         cases.add(new Case("octaves:SIMPLEX", seed -> style(new CNG(new RNG(seed), NoiseType.SIMPLEX, 1D, 3), 1.5D, 0.5D)));
         cases.add(new Case("octaves:PERLIN", seed -> style(new CNG(new RNG(seed), NoiseType.PERLIN, 1D, 5), 1.5D, 2.5D)));

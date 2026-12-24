@@ -29,6 +29,18 @@ final class JavaBatchBackend implements NoiseBackend {
         }
     }
 
+    static void fillAxes2D(NoiseProgram program, NoiseScratch scratch, double[] xs, double[] zs, int count, double[] first, double[] second) {
+        scratch.prepareTerms(program.termCount);
+        for (int start = 0; start < count; start += BLOCK) {
+            int length = Math.min(BLOCK, count - start);
+            System.arraycopy(xs, start, scratch.coordinates[0], 0, length);
+            System.arraycopy(zs, start, scratch.coordinates[1], 0, length);
+            evaluatePlanar(program, scratch, length);
+            System.arraycopy(scratch.values[program.rootTerm], 0, first, start, length);
+            System.arraycopy(scratch.values[program.secondAxisTerm], 0, second, start, length);
+        }
+    }
+
     @Override
     public void fillGrid2D(NoiseProgram program, NoiseScratch scratch, double x0, double z0, double step, int width, int depth, double[] out) {
         scratch.prepareTerms(program.termCount);
@@ -214,6 +226,9 @@ final class JavaBatchBackend implements NoiseBackend {
     }
 
     private static void pairTerm(NoiseProgram program, NoiseScratch scratch, int term, double[] first, double[] second, int length) {
+        if (program.twins.filled[term]) {
+            return;
+        }
         int node = program.termNode[term];
         int mode = program.termMode[term];
         double[] out = scratch.termBuffer(term, length);
@@ -260,20 +275,24 @@ final class JavaBatchBackend implements NoiseBackend {
                 scaledV[index] = (second[index] + ((fractureV[index] - 0.5D) * fractureScale)) * scale;
             }
         }
-        if (signed) {
+        int twin = program.twins.later[term];
+        if (twin != TermTwins.NONE) {
+            double[] twinOut = scratch.termBuffer(twin, length);
+            program.twins.pair[term].planar(scaledU, scaledV, signed, out, twinOut, length);
+            finish(program, scratch, twin, signed, twinOut, length);
+        } else if (signed) {
             kernel.signed2(scaledU, scaledV, out, length);
-            applySignedOpacity(program, node, out, length);
-            return;
+        } else {
+            kernel.noise2(scaledU, scaledV, out, length);
         }
-        kernel.noise2(scaledU, scaledV, out, length);
-        applyOpacity(program, node, out, length);
-        if (program.termApplyPost[term]) {
-            post(program, scratch, term, node, out, length);
-        }
+        finish(program, scratch, term, signed, out, length);
     }
 
     private static void volumeTerm(NoiseProgram program, NoiseScratch scratch, int term, double[] first, double[] second, double[] third,
                                    int[] projection, int length) {
+        if (program.twins.filled[term]) {
+            return;
+        }
         int node = program.termNode[term];
         int mode = program.termMode[term];
         double[] out = scratch.termBuffer(term, length);
@@ -326,12 +345,25 @@ final class JavaBatchBackend implements NoiseBackend {
                 scaledW[index] = (third[index] + ((fractureW[index] - 0.5D) * fractureScale)) * scale;
             }
         }
-        if (signed) {
+        int twin = program.twins.later[term];
+        if (twin != TermTwins.NONE) {
+            double[] twinOut = scratch.termBuffer(twin, length);
+            program.twins.pair[term].volume(scaledU, scaledV, scaledW, signed, out, twinOut, length);
+            finish(program, scratch, twin, signed, twinOut, length);
+        } else if (signed) {
             kernel.signed3(scaledU, scaledV, scaledW, out, length);
+        } else {
+            kernel.noise3(scaledU, scaledV, scaledW, out, length);
+        }
+        finish(program, scratch, term, signed, out, length);
+    }
+
+    private static void finish(NoiseProgram program, NoiseScratch scratch, int term, boolean signed, double[] out, int length) {
+        int node = program.termNode[term];
+        if (signed) {
             applySignedOpacity(program, node, out, length);
             return;
         }
-        kernel.noise3(scaledU, scaledV, scaledW, out, length);
         applyOpacity(program, node, out, length);
         if (program.termApplyPost[term]) {
             post(program, scratch, term, node, out, length);

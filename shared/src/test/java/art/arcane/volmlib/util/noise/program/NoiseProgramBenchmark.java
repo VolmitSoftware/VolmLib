@@ -172,17 +172,14 @@ public final class NoiseProgramBenchmark {
         cases.add(new Case("SIMPLEX_VASCULAR", seed -> ProgramShapes.style(new CNG(new RNG(seed).nextParallelRNG(1), NoiseType.SIMPLEX, 1D, 1).scale(1)
                 .fractureWith(new CNG(new RNG(seed).nextParallelRNG(8), NoiseType.VASCULAR, 1D, 1).scale(1), 200), NoiseType.SIMPLEX, 0.9D)));
         cases.add(new Case("IRIS", seed -> ProgramShapes.style(CNG.signature(new RNG(seed)), NoiseType.SIMPLEX, 0.9D)));
-        cases.add(new Case("IRIS_HALF", seed -> ProgramShapes.style(CNG.signatureHalf(new RNG(seed)), NoiseType.SIMPLEX, 0.9D)));
-        cases.add(new Case("IRIS_DOUBLE", seed -> ProgramShapes.style(CNG.signatureDouble(new RNG(seed)), NoiseType.SIMPLEX, 0.9D)));
         cases.add(new Case("PERLIN_IRIS", seed -> ProgramShapes.style(CNG.signature(new RNG(seed), NoiseType.PERLIN), NoiseType.PERLIN, 0.9D)));
-        cases.add(new Case("GLOB_IRIS_THICK", seed -> ProgramShapes.style(CNG.signatureThick(new RNG(seed), NoiseType.GLOB), NoiseType.GLOB, 0.9D)));
-        cases.add(new Case("CELLULAR_IRIS_DOUBLE", seed -> ProgramShapes.style(CNG.signatureDouble(new RNG(seed), NoiseType.CELLULAR), NoiseType.CELLULAR, 0.9D)));
+        cases.add(new Case("CELLULAR_IRIS", seed -> ProgramShapes.style(CNG.signature(new RNG(seed), NoiseType.CELLULAR), NoiseType.CELLULAR, 0.9D)));
         cases.add(new Case("FRACTAL_SMOKE", seed -> ProgramShapes.style(new CNG(new RNG(seed), 1D, 1)
                 .fractureWith(new CNG(new RNG(seed).nextParallelRNG(1), NoiseType.FRACTAL_BILLOW_SIMPLEX, 1D, 8).scale(0.2), 1000), NoiseType.FRACTAL_BILLOW_SIMPLEX, 0.9D)));
         cases.add(new Case("FRACTAL_WATER", seed -> ProgramShapes.style(new CNG(new RNG(seed), 1D, 1)
                 .fractureWith(new CNG(new RNG(seed).nextParallelRNG(1), NoiseType.FRACTAL_FBM_SIMPLEX, 1D, 9).scale(0.03), 9900), NoiseType.FRACTAL_FBM_SIMPLEX, 0.9D)));
         cases.add(new Case("IRIS_DOUBLE<-NOWHERE", seed -> {
-            CNG layer = ProgramShapes.style(CNG.signatureDouble(new RNG(seed)), NoiseType.SIMPLEX, 1D);
+            CNG layer = ProgramShapes.style(CNG.signature(new RNG(seed)), NoiseType.SIMPLEX, 1D);
             layer.fractureWith(ProgramShapes.style(CNG.signaturePerlin(new RNG(seed).nextParallelRNG(2934)).bake(), NoiseType.SIMPLEX, 1D), 18);
             layer.zoom(0.9D);
             return layer;

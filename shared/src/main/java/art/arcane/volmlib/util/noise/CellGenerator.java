@@ -28,6 +28,8 @@ public class CellGenerator {
     private final CNG cng;
     private final CNG secondAxisShuffle;
     private final CNG thirdAxisShuffle;
+    private final double offsetX;
+    private final double offsetZ;
 
     @Getter
     @Setter
@@ -45,6 +47,8 @@ public class CellGenerator {
         thirdAxisShuffle = cng.reseededForAxis(2);
         RNG rx = rng.nextParallelRNG(8735652);
         long s = rx.lmax();
+        offsetX = OffsetNoiseGenerator.farOffset(rx);
+        offsetZ = OffsetNoiseGenerator.farOffset(rx);
         fn = new FastNoiseDouble(s);
         fn.setNoiseType(FastNoiseDouble.NoiseType.Cellular);
         fn.setCellularReturnType(FastNoiseDouble.CellularReturnType.CellValue);
@@ -56,11 +60,11 @@ public class CellGenerator {
     }
 
     public double getDistance(double x, double z) {
-        return ((fd.GetCellular(((x * cellScale) + (cng.noise(x, z) * shuffle)), ((z * cellScale) + (secondAxisShuffle.noise(x, z) * shuffle)))) + 1f) / 2f;
+        return ((fd.GetCellular(((x * cellScale + offsetX) + (cng.noise(x, z) * shuffle)), ((z * cellScale + offsetZ) + (secondAxisShuffle.noise(x, z) * shuffle)))) + 1f) / 2f;
     }
 
     public double getDistance(double x, double y, double z) {
-        return ((fd.GetCellular(((x * cellScale) + (cng.noise(x, y, z) * shuffle)), ((y * cellScale) + (cng.noise(x, y, z) * shuffle)), ((z * cellScale) + (thirdAxisShuffle.noise(x, y, z) * shuffle)))) + 1f) / 2f;
+        return ((fd.GetCellular(((x * cellScale + offsetX) + (cng.noise(x, y, z) * shuffle)), ((y * cellScale) + (cng.noise(x, y, z) * shuffle)), ((z * cellScale + offsetZ) + (thirdAxisShuffle.noise(x, y, z) * shuffle)))) + 1f) / 2f;
     }
 
     public double getValue(double x, double z, int possibilities) {
@@ -68,7 +72,7 @@ public class CellGenerator {
             return 0;
         }
 
-        return ((fn.GetCellular(((x * cellScale) + (cng.noise(x, z) * shuffle)), ((z * cellScale) + (secondAxisShuffle.noise(x, z) * shuffle))) + 1f) / 2f) * (possibilities - 1);
+        return ((fn.GetCellular(((x * cellScale + offsetX) + (cng.noise(x, z) * shuffle)), ((z * cellScale + offsetZ) + (secondAxisShuffle.noise(x, z) * shuffle))) + 1f) / 2f) * (possibilities - 1);
     }
 
     public double getValue(double x, double y, double z, int possibilities) {
@@ -76,7 +80,7 @@ public class CellGenerator {
             return 0;
         }
 
-        return ((fn.GetCellular(((x * cellScale) + (cng.noise(x, z) * shuffle)), ((y * 8 * cellScale) + (cng.noise(x, y * 8) * shuffle)), ((z * cellScale) + (secondAxisShuffle.noise(x, z) * shuffle))) + 1f) / 2f) * (possibilities - 1);
+        return ((fn.GetCellular(((x * cellScale + offsetX) + (cng.noise(x, z) * shuffle)), ((y * 8 * cellScale) + (cng.noise(x, y * 8) * shuffle)), ((z * cellScale + offsetZ) + (secondAxisShuffle.noise(x, z) * shuffle))) + 1f) / 2f) * (possibilities - 1);
     }
 
     public int getIndex(double x, double z, int possibilities) {

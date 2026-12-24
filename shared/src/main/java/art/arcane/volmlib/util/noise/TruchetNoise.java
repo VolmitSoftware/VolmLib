@@ -20,8 +20,8 @@ public final class TruchetNoise extends PatternNoise {
         z += phaseZ;
         if (y != 0D) {
             double angle = y * HEIGHT_FREQUENCY;
-            x += Math.sin(angle) * 0.3D + y * 0.125D;
-            z += (Math.cos(angle) - 1D) * 0.3D;
+            x += Waves.sin(angle) * 0.3D + y * 0.125D;
+            z += (Waves.cos(angle) - 1D) * 0.3D;
         }
 
         long cellX = (long) Math.floor(x);
