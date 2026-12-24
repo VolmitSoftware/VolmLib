@@ -16,6 +16,7 @@ import static org.junit.Assert.fail;
 public class IrisInterpolationBoundsTest {
     private static final InterpolationMethod[] PAIRED_METHODS = {
             InterpolationMethod.BILINEAR,
+            InterpolationMethod.ROUND,
             InterpolationMethod.BILINEAR_STARCAST_3,
             InterpolationMethod.BILINEAR_STARCAST_6,
             InterpolationMethod.BILINEAR_STARCAST_9,

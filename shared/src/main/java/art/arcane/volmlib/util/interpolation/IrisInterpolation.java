@@ -481,6 +481,7 @@ public class IrisInterpolation {
     private static double dispatch(InterpolationMethod method, double x, double z, double h, NoiseProvider n) {
         return switch (method) {
             case BILINEAR -> getBilinearNoise(x, z, h, n);
+            case ROUND -> RoundSamples.noise(x, z, h, n);
             case STARCAST_3 -> starcast(x, z, h, 3, n);
             case STARCAST_6 -> starcast(x, z, h, 6, n);
             case STARCAST_9 -> starcast(x, z, h, 9, n);
@@ -519,6 +520,9 @@ public class IrisInterpolation {
     }
 
     public static NoiseBounds getNoiseBounds(InterpolationMethod method, double x, double z, double h, NoiseBoundsProvider noise) {
+        if (method == InterpolationMethod.ROUND) {
+            return RoundSamples.bounds(x, z, h, noise);
+        }
         NoiseBoundsSampleCache2D cache = NOISE_BOUNDS_SAMPLE_CACHE_2D.get();
         if (cache.isInUse()) {
             // Nested bounds interpolation: a fresh table on the rare nested path, never the

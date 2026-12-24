@@ -20,7 +20,7 @@ package art.arcane.volmlib.util.interpolation;
 
 import art.arcane.volmlib.util.documentation.Description;
 
-@Description("An interpolation method (or function) is simply a method of smoothing a position based on surrounding points on a grid. Bicubic for example is smoother, but has 4 times the checks than Bilinear for example. Try using BILINEAR_STARCAST_9 for beautiful results.")
+@Description("An interpolation method (or function) is simply a method of smoothing a position based on surrounding points on a grid. Bicubic for example is smoother, but has 4 times the checks than Bilinear for example. ROUND gives the smoothest slopes between biomes.")
 public enum InterpolationMethod {
     @Description("No interpolation. Nearest Neighbor (bad for terrain, great for performance).")
 
@@ -93,6 +93,10 @@ public enum InterpolationMethod {
     @Description("Uses Bilinear but with parametric curves alpha 1.5.")
 
     BILINEAR_PARAMETRIC_1_5,
+
+    @Description("Averages everything within a circle, with less weight toward the edge. Gives soft, round slopes that look the same in every direction, without straight creases or square shapes. As wide as BILINEAR_STARCAST_9 at the same scale.")
+
+    ROUND,
 
     @Description("Bicubic noise creates 4, 4-point splines for a total of 16 checks. Bcubic can go higher than expected and lower than expected right before a large change in slope.")
 
