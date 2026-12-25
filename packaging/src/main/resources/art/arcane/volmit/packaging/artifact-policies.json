@@ -250,10 +250,6 @@
         "org/gradle/",
         "art/arcane/iris/modded/localization/",
         "art/arcane/iris/world/lifecycle/CapabilitySnapshot$Testing",
-        "art/arcane/iris/world/task/jobs/DownloadJob",
-        "art/arcane/iris/world/task/jobs/JobCollection",
-        "art/arcane/iris/world/task/jobs/ParallelQueueJob",
-        "art/arcane/iris/world/task/jobs/QueueJob",
         "art/arcane/volmlib/util/math/MathHelper",
         "com/googlecode/pngtastic/"
       ],
@@ -278,7 +274,6 @@
         "-keep class art.arcane.iris.pack.IrisConverter** { *; }",
         "-keep class art.arcane.iris.pack.IrisPackBenchmarking** { *; }",
         "-keep class art.arcane.iris.world.IrisCreator** { *; }",
-        "-keep class art.arcane.iris.world.IrisReflectiveAPI** { *; }",
         "-keep class art.arcane.iris.world.IrisToolbelt** { *; }",
         "-keep class art.arcane.iris.world.IrisWorldCreator** { *; }",
         "-keep class art.arcane.iris.world.WorldCreationProgressReporter** { *; }",
@@ -292,7 +287,6 @@
         "-keep class art.arcane.iris.platform.generation.PlatformChunkGenerator { *; }",
         "-keep class art.arcane.iris.generation.simd.** { *; }",
         "-keep class art.arcane.iris.platform.agent.** { *; }",
-        "-keep class art.arcane.iris.platform.bootstrap.getHardware { *; }",
         "-keep class art.arcane.volmlib.util.io.JarScanner { *; }",
         "-keep class art.arcane.volmlib.util.mantle.io.Lz4IOWorkerCodecSupport { *; }",
         "-keep class art.arcane.volmlib.util.matter.Matter { *; }"

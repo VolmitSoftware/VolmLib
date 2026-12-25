@@ -4,9 +4,6 @@ import art.arcane.volmlib.nativelib.terrain.NativeBlockColumn;
 import art.arcane.volmlib.nativelib.terrain.NativeTerrainColumnPolicy;
 import art.arcane.volmlib.nativelib.terrain.NativeTerrainColumnPolicy.ColumnSession;
 import art.arcane.volmlib.nativelib.terrain.NativeTerrainColumnPolicy.Query;
-import art.arcane.volmlib.nativelib.terrain.NativeTerrainColumnPolicy.FlatColumn;
-import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.LevelHeightAccessor;
 import net.minecraft.world.level.NoiseColumn;
 import net.minecraft.world.level.block.Blocks;
@@ -29,9 +26,6 @@ public final class NativeTerrainColumns {
     }
 
     public int baseHeight(int x, int z, Heightmap.Types type, LevelHeightAccessor height) {
-        if (policy.usesFlatTerrain()) {
-            return policy.flatBaseHeight();
-        }
         try (ColumnSession session = policy.openQuery(new Query(x, z, "bukkit_nms_base_height"))) {
             NativeTerrainHeightCache.Query cacheQuery = new NativeTerrainHeightCache.Query(
                     session.runtimeId(), x, z, type, height.getMinY(), height.getHeight());
@@ -45,16 +39,6 @@ public final class NativeTerrainColumns {
     }
 
     public NoiseColumn baseColumn(int x, int z, LevelHeightAccessor height) {
-        if (policy.usesFlatTerrain()) {
-            FlatColumn flat = policy.flatColumn(x, z);
-            BlockState[] column = new BlockState[height.getHeight()];
-            int floorIndex = flat.floorY() - height.getMinY();
-            BlockState floor = BuiltInRegistries.BLOCK.getValue(Identifier.parse(flat.floorBlock())).defaultBlockState();
-            for (int index = 0; index < column.length; index++) {
-                column[index] = index == floorIndex ? floor : Blocks.AIR.defaultBlockState();
-            }
-            return new NoiseColumn(height.getMinY(), column);
-        }
         try (ColumnSession session = policy.openQuery(new Query(x, z, "bukkit_nms_base_column"))) {
             Optional<? extends NativeBlockColumn> resolved = session.resolvedColumn();
             if (resolved.isPresent()) {

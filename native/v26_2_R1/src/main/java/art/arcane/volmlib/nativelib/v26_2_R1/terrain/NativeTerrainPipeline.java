@@ -16,13 +16,11 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.ChunkGenerator;
 import net.minecraft.world.level.chunk.LevelChunkSection;
-import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.RandomState;
 import net.minecraft.world.level.levelgen.blending.Blender;
 import org.bukkit.NamespacedKey;
 import org.bukkit.persistence.PersistentDataType;
 import java.io.IOException;
-import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.CancellationException;
@@ -30,14 +28,6 @@ import java.util.function.IntBinaryOperator;
 import art.arcane.volmlib.nativelib.minecraft26_2.terrain.WorldgenTerrainHeightmaps;
 
 public final class NativeTerrainPipeline<R extends NativeGenerationRoute> {
-    private static final Set<Heightmap.Types> AUTHORING_HEIGHTMAPS = Set.of(
-            Heightmap.Types.WORLD_SURFACE_WG,
-            Heightmap.Types.OCEAN_FLOOR_WG,
-            Heightmap.Types.WORLD_SURFACE,
-            Heightmap.Types.OCEAN_FLOOR,
-            Heightmap.Types.MOTION_BLOCKING,
-            Heightmap.Types.MOTION_BLOCKING_NO_LEAVES);
-
     private final ChunkGenerator delegate;
     private final NativeTerrainPipelinePolicy<R> policy;
     private final NativeBiomeSourcePolicy<Holder<Biome>> biomes;
@@ -237,15 +227,7 @@ public final class NativeTerrainPipeline<R extends NativeGenerationRoute> {
     }
 
     public void primeHeightmaps(ChunkAccess chunkAccess) {
-        if (policy.usesFlatTerrain()) {
-            primeAuthoringHeightmaps(chunkAccess);
-            return;
-        }
         WorldgenTerrainHeightmaps.primeTerrain(chunkAccess, worldgenSurfaceHeight(), worldgenFloorHeight());
-    }
-
-    public static void primeAuthoringHeightmaps(ChunkAccess chunkAccess) {
-        Heightmap.primeHeightmaps(chunkAccess, AUTHORING_HEIGHTMAPS);
     }
 
     private IntBinaryOperator worldgenSurfaceHeight() {

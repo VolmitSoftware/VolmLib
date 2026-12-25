@@ -11,11 +11,6 @@ public interface BukkitTerrainBuffer {
 
     int getMaxHeight();
 
-    void setBlock(int x, int y, int z, NativeBlockState blockData);
-
-    void setRegion(int minimumX, int minimumY, int minimumZ,
-                   int maximumX, int maximumY, int maximumZ, NativeBlockState blockData);
-
     NativeBlockState getBlockData(int x, int y, int z);
 
     ChunkData getChunkData();

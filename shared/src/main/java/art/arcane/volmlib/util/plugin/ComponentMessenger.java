@@ -174,10 +174,6 @@ public final class ComponentMessenger {
         sendActionBar(player, ComponentText.markup(trustedMarkup));
     }
 
-    public static void sendActionBarLegacy(Player player, String legacyText) {
-        sendActionBar(player, ComponentText.legacy(legacyText));
-    }
-
     public static void sendActionBarSection(Player player, String sectionText) {
         sendActionBar(player, ComponentText.section(sectionText));
     }

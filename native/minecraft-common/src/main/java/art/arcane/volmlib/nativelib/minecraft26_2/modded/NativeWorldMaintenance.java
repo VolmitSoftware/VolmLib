@@ -77,11 +77,6 @@ public final class NativeWorldMaintenance {
         ServerLevel level = (ServerLevel) world.nativeHandle();
         BlockPos position = position(point);
         BlockState state = level.getBlockState(position);
-        BlockState adjusted = tile.adjustBlockState(state);
-        if (adjusted != state) {
-            level.setBlock(position, adjusted, SILENT_FLAGS);
-            state = adjusted;
-        }
         if (!state.hasBlockEntity() || !(state.getBlock() instanceof EntityBlock entityBlock)) {
             return TileResult.INAPPLICABLE;
         }
@@ -92,7 +87,7 @@ public final class NativeWorldMaintenance {
         if (blockEntity == null) {
             return TileResult.MISSING_ENTITY;
         }
-        if (!tile.isApplicable(state, blockEntity)) {
+        if (!tile.isApplicable(state)) {
             return TileResult.INAPPLICABLE;
         }
         level.setBlockEntity(blockEntity);

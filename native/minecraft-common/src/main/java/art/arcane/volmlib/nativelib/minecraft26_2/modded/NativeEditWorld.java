@@ -143,11 +143,6 @@ public final class NativeEditWorld {
     public boolean restoreTile(NativeBlockPoint point, NativeTileData tile, Consumer<Throwable> failure) {
         BlockPos pos = position(point);
         BlockState state = level.getBlockState(pos);
-        BlockState adjusted = tile.adjustBlockState(state);
-        if (adjusted != state) {
-            level.setBlock(pos, adjusted, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
-            state = adjusted;
-        }
         if (!state.hasBlockEntity()) {
             return false;
         }

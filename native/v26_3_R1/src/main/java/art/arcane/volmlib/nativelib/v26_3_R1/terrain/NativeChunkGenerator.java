@@ -458,24 +458,19 @@ public class NativeChunkGenerator<C, D, P extends StructureStartPlan, O extends 
              NativeGenerationScope runtimeScope = openHistoryRuntimeScope(route);
              NativeGenerationLease lease = context.acquireLease("bukkit_nms_biome_decoration");
             NativeGenerationScope ignored = context.openContext(lease)) {
-            boolean flatStudioTerrain = context.usesFlatTerrain();
-            if (!flatStudioTerrain && !ichunkaccess.getPersistedStatus().isOrAfter(ChunkStatus.FEATURES)) {
+            if (!ichunkaccess.getPersistedStatus().isOrAfter(ChunkStatus.FEATURES)) {
                 nativeStructures.placeVanillaStructures(generatoraccessseed, ichunkaccess, structuremanager);
             }
             if (allowsRoutedDiscreteGeneration(ichunkaccess, ChunkStatus.FEATURES)
                     && NativeGenerationWriteGuard.allowsDecoration(context::allowsChunkWrite, generatoraccessseed, chunkPos)) {
-                if (!flatStudioTerrain) {
-                    // Bind-time equivalent for Bukkit: the table is built on the first decorated chunk, which is where a
-                    // feature-order cycle is reported once and degraded to features-off.
-                    importedFeatures.prepare(generatoraccessseed);
-                }
+                // Bind-time equivalent for Bukkit: the table is built on the first decorated chunk, which is where a
+                // feature-order cycle is reported once and degraded to features-off.
+                importedFeatures.prepare(generatoraccessseed);
                 addVanillaDecorations(generatoraccessseed, ichunkaccess, structuremanager);
-                if (!flatStudioTerrain) {
-                    // Vanilla's placed-feature pass, on THIS thread. The delegate is still called with
-                    // addVanillaDecorations=false below, so the vanilla half never runs twice. Inert unless the
-                    // dimension set importedFeatures.enabled.
-                    importedFeatures.run(generatoraccessseed, ichunkaccess, this);
-                }
+                // Vanilla's placed-feature pass, on THIS thread. The delegate is still called with
+                // addVanillaDecorations=false below, so the vanilla half never runs twice. Inert unless the
+                // dimension set importedFeatures.enabled.
+                importedFeatures.run(generatoraccessseed, ichunkaccess, this);
                 decorateDelegate(delegate, generatoraccessseed, ichunkaccess, structuremanager);
             }
             NativeTerrainPipeline.claimGeneratedSemantics(route, ichunkaccess, context.minimumY());
@@ -526,10 +521,6 @@ public class NativeChunkGenerator<C, D, P extends StructureStartPlan, O extends 
              NativeGenerationLease lease = context.acquireLease("bukkit_nms_heightmaps");
              NativeGenerationScope ignored = context.openContext(lease)) {
             terrainPipeline.primeHeightmaps(chunkAccess);
-            if (context.usesFlatTerrain()) {
-                return;
-            }
-
             int baseX = chunkPos.getMinBlockX();
             int baseZ = chunkPos.getMinBlockZ();
             int minHeight = context.minimumY();

@@ -23,6 +23,8 @@ import art.arcane.volmlib.util.collection.KMap;
 import art.arcane.volmlib.util.data.UnresolvedKeyLog;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import com.google.gson.JsonParseException;
+import com.google.gson.ToNumberPolicy;
 import net.minecraft.nbt.ByteTag;
 import net.minecraft.nbt.CollectionTag;
 import net.minecraft.nbt.CompoundTag;
@@ -41,14 +43,10 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
-import net.minecraft.world.level.block.entity.BannerBlockEntity;
-import net.minecraft.world.level.block.entity.RandomizableContainerBlockEntity;
-import net.minecraft.world.level.block.entity.SignBlockEntity;
-import net.minecraft.world.level.block.entity.SpawnerBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.block.state.properties.Property;
 
 import java.io.ByteArrayOutputStream;
+import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -60,32 +58,50 @@ import java.util.function.Consumer;
 
 public final class NativeTileData implements Cloneable {
     public static final String NBT_PROPERTY = "nbt";
-    static final String LEGACY_BANNER_COLOR_PROPERTY = "iris:legacy_banner_color";
     private static final int MAX_TAG_DEPTH = 64;
-    private static final Gson GSON = new GsonBuilder().disableHtmlEscaping().setLenient().create();
+    private static final Gson GSON = new GsonBuilder().disableHtmlEscaping().setLenient().setObjectToNumberStrategy(ToNumberPolicy.LONG_OR_DOUBLE).create();
     private static final UnresolvedKeyLog SNBT_FALLBACK = new UnresolvedKeyLog("Native tile capture SNBT fallback", 30_000L);
 
     private final byte[] raw;
     private final KMap<String, Object> tileProperties;
     private final String expectedBlockKey;
-    private final int legacyType;
     private int hash;
 
-    public NativeTileData(byte[] raw, KMap<String, Object> tileProperties, String expectedBlockKey, int legacyType) {
+    public NativeTileData(byte[] raw, KMap<String, Object> tileProperties, String expectedBlockKey) {
         this.raw = raw;
         this.tileProperties = tileProperties == null ? new KMap<>() : tileProperties;
         this.expectedBlockKey = expectedBlockKey;
-        this.legacyType = legacyType;
+    }
+
+    @SuppressWarnings("unchecked")
+    public static NativeTileData read(DataInputStream in) throws IOException {
+        String blockKey = in.readUTF();
+        String json = in.readUTF();
+        String normalizedKey = normalizeBlockKey(blockKey);
+        KMap<String, Object> properties;
+        try {
+            properties = GSON.fromJson(json, KMap.class);
+        } catch (JsonParseException e) {
+            throw new IOException("Invalid tile properties for " + blockKey, e);
+        }
+        if (normalizedKey == null || properties == null) {
+            throw new IOException("Invalid tile record for " + blockKey);
+        }
+        return new NativeTileData(encode(blockKey, json), properties, normalizedKey);
+    }
+
+    private static byte[] encode(String blockKey, String json) throws IOException {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (DataOutputStream out = new DataOutputStream(bytes)) {
+            out.writeUTF(blockKey);
+            out.writeUTF(json);
+        }
+        return bytes.toByteArray();
     }
 
     public static NativeTileData capture(String blockKey, String snbt, Consumer<String> warnings) throws IOException {
         KMap<String, Object> properties = captureProperties(blockKey, snbt, warnings);
-        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-        try (DataOutputStream out = new DataOutputStream(bytes)) {
-            out.writeUTF(blockKey);
-            out.writeUTF(GSON.toJson(properties));
-        }
-        return new NativeTileData(bytes.toByteArray(), properties, normalizeBlockKey(blockKey), -1);
+        return new NativeTileData(encode(blockKey, GSON.toJson(properties)), properties, normalizeBlockKey(blockKey));
     }
 
     /**
@@ -134,12 +150,7 @@ public final class NativeTileData implements Cloneable {
         }
         KMap<String, Object> copied = properties == null ? new KMap<>() : properties.copy();
         try {
-            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-            try (DataOutputStream out = new DataOutputStream(bytes)) {
-                out.writeUTF(blockKey);
-                out.writeUTF(GSON.toJson(copied));
-            }
-            return new NativeTileData(bytes.toByteArray(), copied, normalizeBlockKey(blockKey), -1);
+            return new NativeTileData(encode(blockKey, GSON.toJson(copied)), copied, normalizeBlockKey(blockKey));
         } catch (IOException e) {
             throw new IllegalStateException("Failed to encode modded tile data for " + blockKey, e);
         }
@@ -163,26 +174,12 @@ public final class NativeTileData implements Cloneable {
         return true;
     }
 
-    /**
-     * The platform-neutral block key carried by {@link #expectedBlockKey}.
-     * Null for a legacy record, which identifies its target by block-entity type rather than by key - see
-     * {@link #isApplicable(BlockState, BlockEntity)}.
-     */
     public String getMaterialKey() {
         return expectedBlockKey;
     }
 
-    public boolean isApplicable(BlockState state, BlockEntity blockEntity) {
-        if (expectedBlockKey != null) {
-            return expectedBlockKey.equals(normalizeBlockKey(BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString()));
-        }
-        return switch (legacyType) {
-            case 0 -> blockEntity instanceof SignBlockEntity;
-            case 1 -> blockEntity instanceof SpawnerBlockEntity;
-            case 2 -> blockEntity instanceof BannerBlockEntity;
-            case 3 -> blockEntity instanceof RandomizableContainerBlockEntity;
-            default -> false;
-        };
+    public boolean isApplicable(BlockState state) {
+        return BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString().equals(expectedBlockKey);
     }
 
     public CompoundTag payload() throws Exception {
@@ -194,30 +191,6 @@ public final class NativeTileData implements Cloneable {
         return converted instanceof CompoundTag compound ? compound : null;
     }
 
-    public BlockState adjustBlockState(BlockState state) {
-        Object colorValue = tileProperties.get(LEGACY_BANNER_COLOR_PROPERTY);
-        if (colorValue == null) {
-            return state;
-        }
-        ResourceLocation currentId = BuiltInRegistries.BLOCK.getKey(state.getBlock());
-        String currentPath = currentId.getPath();
-        if (!currentPath.endsWith("_banner")) {
-            return state;
-        }
-        String suffix = currentPath.endsWith("_wall_banner") ? "_wall_banner" : "_banner";
-        ResourceLocation targetId = ResourceLocation.tryParse("minecraft:" + colorValue + suffix);
-        if (targetId == null || !BuiltInRegistries.BLOCK.containsKey(targetId)) {
-            return state;
-        }
-        BlockState adjusted = BuiltInRegistries.BLOCK.get(targetId).defaultBlockState();
-        for (Property<?> property : state.getProperties()) {
-            if (adjusted.hasProperty(property)) {
-                adjusted = copyProperty(adjusted, state, property);
-            }
-        }
-        return adjusted;
-    }
-
     private static Tag toTag(Object value) {
         if (value == null) {
             return null;
@@ -225,9 +198,6 @@ public final class NativeTileData implements Cloneable {
         if (value instanceof Map<?, ?> map) {
             CompoundTag compound = new CompoundTag();
             for (Map.Entry<?, ?> entry : map.entrySet()) {
-                if (LEGACY_BANNER_COLOR_PROPERTY.equals(String.valueOf(entry.getKey()))) {
-                    continue;
-                }
                 Tag child = toTag(entry.getValue());
                 if (child != null) {
                     compound.put(String.valueOf(entry.getKey()), child);
@@ -311,10 +281,6 @@ public final class NativeTileData implements Cloneable {
         return tag instanceof StringTag string ? string.getAsString() : null;
     }
 
-    private static <T extends Comparable<T>> BlockState copyProperty(BlockState target, BlockState source, Property<T> property) {
-        return target.setValue(property, source.getValue(property));
-    }
-
     private static Object deepCopy(Object value) {
         if (value instanceof Map<?, ?> map) {
             KMap<String, Object> copy = new KMap<>();
@@ -362,9 +328,8 @@ public final class NativeTileData implements Cloneable {
      * (16x16x16 = 4096 entries, so PaletteOrHunk picks a value-keyed DataContainer) and resolve palette ids through
      * equals, so a collapsed identity writes the first tile's NBT into every other tile in the section.
      * <p>
-     * The serialized {@link #raw} form is the complete identity: it carries the block key and the property JSON for a
-     * modern record and the consumed bytes for a legacy one. Two logically identical tiles still share one palette
-     * entry, which is the intended dedup.
+     * The serialized {@link #raw} form is the complete identity: it carries the block key and the property JSON. Two
+     * logically identical tiles still share one palette entry, which is the intended dedup.
      */
     @Override
     public boolean equals(Object o) {
@@ -374,8 +339,7 @@ public final class NativeTileData implements Cloneable {
         if (!(o instanceof NativeTileData other)) {
             return false;
         }
-        return legacyType == other.legacyType
-                && Objects.equals(expectedBlockKey, other.expectedBlockKey)
+        return Objects.equals(expectedBlockKey, other.expectedBlockKey)
                 && Arrays.equals(raw, other.raw);
     }
 
@@ -385,7 +349,7 @@ public final class NativeTileData implements Cloneable {
         if (cached != 0) {
             return cached;
         }
-        int computed = 31 * (31 * Arrays.hashCode(raw) + Objects.hashCode(expectedBlockKey)) + legacyType;
+        int computed = 31 * Arrays.hashCode(raw) + Objects.hashCode(expectedBlockKey);
         if (computed == 0) {
             computed = 1;
         }
@@ -395,13 +359,13 @@ public final class NativeTileData implements Cloneable {
 
     @Override
     public String toString() {
-        return (expectedBlockKey == null ? "legacy:" + legacyType : expectedBlockKey) + GSON.toJson(tileProperties);
+        return expectedBlockKey + GSON.toJson(tileProperties);
     }
 
     @SuppressWarnings("unchecked")
     @Override
     public NativeTileData clone() {
         return new NativeTileData(raw == null ? null : raw.clone(),
-                (KMap<String, Object>) deepCopy(tileProperties), expectedBlockKey, legacyType);
+                (KMap<String, Object>) deepCopy(tileProperties), expectedBlockKey);
     }
 }

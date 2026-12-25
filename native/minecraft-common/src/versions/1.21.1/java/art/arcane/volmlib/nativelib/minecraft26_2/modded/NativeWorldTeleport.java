@@ -340,7 +340,10 @@ public final class NativeWorldTeleport {
             return 0;
         }
         BlockPos spawn = fallback.getSharedSpawnPos();
-        int spawnY = fallback.getHeight(Heightmap.Types.MOTION_BLOCKING, spawn.getX(), spawn.getZ());
+        // A chunk that is not loaded has the bottom of the world as its height.
+        fallback.getChunk(spawn.getX() >> 4, spawn.getZ() >> 4);
+        int surfaceY = fallback.getHeight(Heightmap.Types.MOTION_BLOCKING, spawn.getX(), spawn.getZ());
+        int spawnY = surfaceY > fallback.getMinBuildHeight() ? surfaceY : spawn.getY();
         List<ServerPlayer> players = new ArrayList<>(from.players());
         for (ServerPlayer player : players) {
             player.teleportTo(fallback, spawn.getX() + 0.5D, spawnY, spawn.getZ() + 0.5D, Set.<RelativeMovement>of(), player.getYRot(), player.getXRot());

@@ -150,12 +150,6 @@
         "replacement": "(level.getMaxBuildHeight() - 1)"
       }
     ],
-    "art/arcane/volmlib/nativelib/minecraft26_2/modded/NativeTileData.java": [
-      {
-        "pattern": "\\bBLOCK\\.getValue",
-        "replacement": "BLOCK.get"
-      }
-    ],
     "art/arcane/volmlib/nativelib/minecraft26_2/modded/NativeSpawnQueries.java": [
       {
         "pattern": "\\blevel\\.getMinY",
@@ -167,6 +161,10 @@
       }
     ],
     "art/arcane/volmlib/nativelib/minecraft26_2/modded/NativeCommandSource.java": [
+      {
+        "pattern": "player\\.commandSource\\(\\)",
+        "replacement": "player"
+      },
       {
         "pattern": "\\bSOUND_EVENT\\.getValue",
         "replacement": "SOUND_EVENT.get"

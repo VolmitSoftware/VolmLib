@@ -60,7 +60,7 @@ public class ComponentMessengerTest {
         MissingSerializerLoader loader = new MissingSerializerLoader();
         Class<?> messenger = Class.forName(ComponentMessenger.class.getName(), true, loader);
 
-        messenger.getMethod("sendActionBarLegacy", Player.class, String.class).invoke(null, player, "&eWarning");
+        messenger.getMethod("sendActionBarMarkup", Player.class, String.class).invoke(null, player, "<yellow>Warning");
 
         ArgumentCaptor<BaseComponent[]> components = ArgumentCaptor.forClass(BaseComponent[].class);
         verify(spigot).sendMessage(eq(ChatMessageType.ACTION_BAR), components.capture());

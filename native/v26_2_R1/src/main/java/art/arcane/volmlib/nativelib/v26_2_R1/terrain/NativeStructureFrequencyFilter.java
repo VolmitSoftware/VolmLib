@@ -1,7 +1,5 @@
-package art.arcane.volmlib.nativelib.v26_3_R1.terrain;
+package art.arcane.volmlib.nativelib.v26_2_R1.terrain;
 
-import net.minecraft.world.level.levelgen.structure.placement.AbstractSpreadingStructurePlacement;
-import art.arcane.volmlib.nativelib.terrain.StructureScope;
 import art.arcane.volmlib.nativelib.terrain.NativeStructureFrequencyScale;
 import art.arcane.volmlib.nativelib.terrain.StructureFrequencyControl;
 import net.minecraft.core.Holder;
@@ -24,88 +22,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
-public final class NativeStructureSetFilter {
-    private NativeStructureSetFilter() {
-    }
-
-    public static Selection filter(
-            List<Holder<StructureSet>> structureSets,
-            StructureScope scopeIndex,
-            Set<String> declaredSources
-    ) {
-        return filter(structureSets, scopeIndex, declaredSources, StructureFrequencyControl.NONE);
-    }
-
-    public static Selection filter(
-            List<Holder<StructureSet>> structureSets,
-            StructureScope scopeIndex,
-            Set<String> declaredSources,
-            StructureFrequencyControl importedStructures
-    ) {
-        return filter(
-                structureSets,
-                scopeIndex,
-                declaredSources,
-                importedStructures,
-                keyIndex(structureSets));
-    }
-
-    public static Selection filter(
-            List<Holder<StructureSet>> structureSets,
-            StructureScope scopeIndex,
-            Set<String> declaredSources,
-            StructureFrequencyControl importedStructures,
-            StructureSetKeyIndex keyIndex
-    ) {
-        if (scopeIndex.isEmpty()) {
-            return new Selection(
-                    scaleFrequencyOverrides(structureSets, importedStructures, keyIndex),
-                    0,
-                    0);
-        }
-        Map<String, Holder<StructureSet>> holdersByKey = new HashMap<>();
-        for (Holder<StructureSet> holder : structureSets) {
-            String key = structureSetKey(holder, keyIndex);
-            if (key != null) {
-                holdersByKey.putIfAbsent(key, holder);
-            }
-        }
-        Map<Holder<StructureSet>, Holder<StructureSet>> scopedByIdentity = new IdentityHashMap<>();
-        Set<Holder<StructureSet>> visiting = Collections.newSetFromMap(new IdentityHashMap<>());
-        List<Holder<StructureSet>> filteredSets = new ArrayList<>(structureSets.size());
-        int retainedManagedSets = 0;
-        int excludedManagedSets = 0;
-        for (Holder<StructureSet> holder : structureSets) {
-            String setKey = structureSetKey(holder, keyIndex);
-            boolean managedSet = setKey != null && scopeIndex.isManagedStructureSet(setKey);
-            Holder<StructureSet> scopedHolder = scopeHolder(
-                    holder,
-                    scopeIndex,
-                    declaredSources,
-                    holdersByKey,
-                    scopedByIdentity,
-                    visiting,
-                    keyIndex);
-            if (scopedHolder == null) {
-                if (managedSet) {
-                    excludedManagedSets++;
-                }
-                continue;
-            }
-            if (managedSet) {
-                retainedManagedSets++;
-            }
-            filteredSets.add(scopedHolder);
-        }
-        return new Selection(
-                scaleFrequencyOverrides(
-                        List.copyOf(filteredSets), importedStructures, keyIndex),
-                retainedManagedSets,
-                excludedManagedSets);
-    }
-
-    public static String structureSetKey(Holder<StructureSet> holder) {
-        return structureSetKey(holder, keyIndex(List.of(holder)));
+public final class NativeStructureFrequencyFilter {
+    private NativeStructureFrequencyFilter() {
     }
 
     public static StructureSetKeyIndex keyIndex(
@@ -123,130 +41,20 @@ public final class NativeStructureSetFilter {
                 .orElse(null);
     }
 
-    private static List<StructureSet.StructureSelectionEntry> filterEntries(
-            List<StructureSet.StructureSelectionEntry> entries,
-            StructureScope scopeIndex,
-            Set<String> declaredSources
-    ) {
-        List<StructureSet.StructureSelectionEntry> filtered = new ArrayList<>(entries.size());
-        for (StructureSet.StructureSelectionEntry entry : entries) {
-            String structureKey = entry.structure().unwrapKey()
-                    .map(key -> key.identifier().toString())
-                    .orElse(null);
-            if (structureKey == null || scopeIndex.allowsStructure(structureKey, declaredSources)) {
-                filtered.add(entry);
-            }
-        }
-        return filtered;
-    }
-
-    private static Holder<StructureSet> scopeHolder(
-            Holder<StructureSet> holder,
-            StructureScope scopeIndex,
-            Set<String> declaredSources,
-            Map<String, Holder<StructureSet>> holdersByKey,
-            Map<Holder<StructureSet>, Holder<StructureSet>> scopedByIdentity,
-            Set<Holder<StructureSet>> visiting,
-            StructureSetKeyIndex keyIndex
-    ) {
-        if (scopedByIdentity.containsKey(holder)) {
-            return scopedByIdentity.get(holder);
-        }
-        if (!visiting.add(holder)) {
-            return null;
-        }
-        try {
-            String setKey = structureSetKey(holder, keyIndex);
-            if (setKey != null && scopeIndex.isManagedStructureSet(setKey)
-                    && !scopeIndex.allowsStructureSet(setKey, declaredSources)) {
-                scopedByIdentity.put(holder, null);
-                return null;
-            }
-            StructureSet originalSet = holder.value();
-            List<StructureSet.StructureSelectionEntry> entries = filterEntries(
-                    originalSet.structures(), scopeIndex, declaredSources);
-            if (entries.isEmpty()) {
-                scopedByIdentity.put(holder, null);
-                return null;
-            }
-            StructurePlacement placement = scopePlacement(
-                    originalSet.placement(),
-                    scopeIndex,
-                    declaredSources,
-                    holdersByKey,
-                    scopedByIdentity,
-                    visiting,
-                    keyIndex);
-            if (entries.size() == originalSet.structures().size()
-                    && placement == originalSet.placement()) {
-                scopedByIdentity.put(holder, holder);
-                return holder;
-            }
-            Holder<StructureSet> scoped = replacementHolder(
-                    holder, new StructureSet(entries, placement), keyIndex);
-            scopedByIdentity.put(holder, scoped);
-            return scoped;
-        } finally {
-            visiting.remove(holder);
-        }
-    }
-
-    public static Optional<AbstractSpreadingStructurePlacement.ExclusionZone> exclusionZone(StructurePlacement placement) {
-        if (!(placement instanceof AbstractSpreadingStructurePlacement)) {
-            return Optional.empty();
-        }
-        Object value = declaredFieldValue(AbstractSpreadingStructurePlacement.class, placement, Optional.class);
+    public static Optional<StructurePlacement.ExclusionZone> exclusionZone(StructurePlacement placement) {
+        Object value = declaredFieldValue(StructurePlacement.class, placement, Optional.class);
         if (value instanceof Optional<?> optional && (optional.isEmpty()
-                || optional.get() instanceof AbstractSpreadingStructurePlacement.ExclusionZone)) {
+                || optional.get() instanceof StructurePlacement.ExclusionZone)) {
             @SuppressWarnings("unchecked")
-            Optional<AbstractSpreadingStructurePlacement.ExclusionZone> resolved =
-                    (Optional<AbstractSpreadingStructurePlacement.ExclusionZone>) optional;
+            Optional<StructurePlacement.ExclusionZone> resolved =
+                    (Optional<StructurePlacement.ExclusionZone>) optional;
             return resolved;
         }
         throw new IllegalStateException("Could not read structure placement exclusion zone from "
                 + placement.getClass().getName());
     }
 
-    private static StructurePlacement scopePlacement(
-            StructurePlacement placement,
-            StructureScope scopeIndex,
-            Set<String> declaredSources,
-            Map<String, Holder<StructureSet>> holdersByKey,
-            Map<Holder<StructureSet>, Holder<StructureSet>> scopedByIdentity,
-            Set<Holder<StructureSet>> visiting,
-            StructureSetKeyIndex keyIndex
-    ) {
-        Optional<AbstractSpreadingStructurePlacement.ExclusionZone> currentZone = exclusionZone(placement);
-        if (currentZone.isEmpty()) {
-            return placement;
-        }
-
-        Holder<StructureSet> target = currentZone.get().otherSet();
-        String targetKey = structureSetKey(target, keyIndex);
-        if (targetKey != null) {
-            target = holdersByKey.getOrDefault(targetKey, target);
-        }
-        Holder<StructureSet> scopedTarget = scopeHolder(
-                target,
-                scopeIndex,
-                declaredSources,
-                holdersByKey,
-                scopedByIdentity,
-                visiting,
-                keyIndex);
-        Optional<AbstractSpreadingStructurePlacement.ExclusionZone> scopedZone = Optional.empty();
-        if (scopedTarget != null) {
-            scopedZone = Optional.of(new AbstractSpreadingStructurePlacement.ExclusionZone(
-                    scopedTarget,
-                    currentZone.get().chunkCount()));
-        }
-        if (scopedTarget == currentZone.get().otherSet()) {
-            return placement;
-        }
-        return copyPlacement(placement, scopedZone, 1D);
-    }
-
-    private static List<Holder<StructureSet>> scaleFrequencyOverrides(
+    public static List<Holder<StructureSet>> scale(
             List<Holder<StructureSet>> structureSets,
             StructureFrequencyControl importedStructures,
             StructureSetKeyIndex keyIndex
@@ -301,8 +109,8 @@ public final class NativeStructureSetFilter {
 
         StructureSet originalSet = holder.value();
         StructurePlacement originalPlacement = originalSet.placement();
-        Optional<AbstractSpreadingStructurePlacement.ExclusionZone> originalZone = exclusionZone(originalPlacement);
-        Optional<AbstractSpreadingStructurePlacement.ExclusionZone> scaledZone = originalZone;
+        Optional<StructurePlacement.ExclusionZone> originalZone = exclusionZone(originalPlacement);
+        Optional<StructurePlacement.ExclusionZone> scaledZone = originalZone;
         if (originalZone.isPresent()) {
             Holder<StructureSet> target = canonicalHolder(
                     originalZone.get().otherSet(), holdersByKey, keyIndex);
@@ -313,7 +121,7 @@ public final class NativeStructureSetFilter {
                     scaledByIdentity,
                     keyIndex);
             if (scaledTarget != originalZone.get().otherSet()) {
-                scaledZone = Optional.of(new AbstractSpreadingStructurePlacement.ExclusionZone(
+                scaledZone = Optional.of(new StructurePlacement.ExclusionZone(
                         scaledTarget, originalZone.get().chunkCount()));
             }
         }
@@ -340,7 +148,7 @@ public final class NativeStructureSetFilter {
                     structureSetKey(current, keyIndex)) != 1D) {
                 return true;
             }
-            Optional<AbstractSpreadingStructurePlacement.ExclusionZone> zone =
+            Optional<StructurePlacement.ExclusionZone> zone =
                     exclusionZone(current.value().placement());
             if (zone.isEmpty()) {
                 return false;
@@ -359,36 +167,22 @@ public final class NativeStructureSetFilter {
         return key == null ? holder : holdersByKey.getOrDefault(key, holder);
     }
 
-    private static Holder<StructureSet> replacementHolder(
-            Holder<StructureSet> original,
-            StructureSet replacement,
-            StructureSetKeyIndex keyIndex
-    ) {
-        Optional<ResourceKey<StructureSet>> key = keyIndex.resolve(original);
-        if (key.isEmpty()) {
-            return Holder.direct(replacement);
-        }
-        ReboundStructureSetHolder holder = new ReboundStructureSetHolder(key.get());
-        holder.bind(replacement);
-        return holder;
-    }
-
     private static StructurePlacement copyPlacement(
             StructurePlacement placement,
-            Optional<AbstractSpreadingStructurePlacement.ExclusionZone> exclusionZone,
+            Optional<StructurePlacement.ExclusionZone> exclusionZone,
             double frequencyMultiplier
     ) {
         Vec3i locateOffset = (Vec3i) declaredFieldValue(
-                AbstractSpreadingStructurePlacement.class, placement, Vec3i.class);
-        AbstractSpreadingStructurePlacement.FrequencyReductionMethod frequencyReductionMethod =
-                (AbstractSpreadingStructurePlacement.FrequencyReductionMethod) declaredFieldValue(
-                        AbstractSpreadingStructurePlacement.class,
+                StructurePlacement.class, placement, Vec3i.class);
+        StructurePlacement.FrequencyReductionMethod frequencyReductionMethod =
+                (StructurePlacement.FrequencyReductionMethod) declaredFieldValue(
+                        StructurePlacement.class,
                         placement,
-                        AbstractSpreadingStructurePlacement.FrequencyReductionMethod.class);
+                        StructurePlacement.FrequencyReductionMethod.class);
         float frequency = (float) declaredFieldValue(
-                AbstractSpreadingStructurePlacement.class, placement, float.class);
+                StructurePlacement.class, placement, float.class);
         int salt = (int) declaredFieldValue(
-                AbstractSpreadingStructurePlacement.class, placement, int.class);
+                StructurePlacement.class, placement, int.class);
 
         if (placement instanceof RandomSpreadStructurePlacement randomSpread) {
             NativeStructureFrequencyScale scale = NativeStructureFrequencyScale.randomSpread(
@@ -420,7 +214,7 @@ public final class NativeStructureSetFilter {
                     rings.preferredBiomes());
         }
         throw new IllegalStateException("Unsupported native structure placement in an affected "
-                + "frequency-override or datapack-scope graph: "
+                + "frequency-override graph: "
                 + placement.getClass().getName());
     }
 
@@ -491,13 +285,6 @@ public final class NativeStructureSetFilter {
             }
             return Optional.ofNullable(keysByEntries.get(holder.value().structures()));
         }
-    }
-
-    public record Selection(
-            List<Holder<StructureSet>> structureSets,
-            int retainedManagedSets,
-            int excludedManagedSets
-    ) {
     }
 
     private static final class ReboundStructureSetHolder extends Holder.Reference<StructureSet> {

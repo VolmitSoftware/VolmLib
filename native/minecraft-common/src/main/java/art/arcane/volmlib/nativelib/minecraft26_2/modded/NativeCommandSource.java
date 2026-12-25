@@ -1,6 +1,7 @@
 package art.arcane.volmlib.nativelib.minecraft26_2.modded;
 
 import art.arcane.volmlib.nativelib.terrain.NativeWorld;
+import net.minecraft.commands.CommandSource;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.CommandPermissionLevels;
 import net.minecraft.commands.Commands;
@@ -42,6 +43,23 @@ public final class NativeCommandSource {
     public NativeProtocolPlayer player() {
         ServerPlayer player = source.getPlayer();
         return player == null ? null : NativeProtocolPlayer.fromHandle(player);
+    }
+
+    /** Whether the server's own console sent the command. RCON, command blocks and functions are not the console. */
+    public boolean isConsole() {
+        return sentBy(source.getServer());
+    }
+
+    /** Whether {@link #player()} sent the command. A command block or a function can also run one as a player. */
+    public boolean isPlayer() {
+        ServerPlayer player = source.getPlayer();
+        return player != null && sentBy(player.commandSource());
+    }
+
+    // A function has the sender of whoever started it, but is always silent. The sender itself is private;
+    // withSource returns the same object only for the sender it already has.
+    private boolean sentBy(CommandSource sender) {
+        return !source.isSilent() && source.withSource(sender) == source;
     }
 
     public Position position() {

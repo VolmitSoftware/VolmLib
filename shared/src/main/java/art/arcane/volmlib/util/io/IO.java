@@ -30,9 +30,6 @@ import java.nio.channels.FileLock;
 import java.nio.channels.OverlappingFileLockException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
-import java.nio.file.LinkOption;
-import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.security.DigestInputStream;
 import java.security.MessageDigest;
@@ -41,7 +38,6 @@ import java.util.*;
 import java.util.function.Consumer;
 import java.util.logging.Level;
 import java.util.logging.Logger;
-import java.util.stream.Stream;
 import java.util.zip.CRC32;
 import java.util.zip.CheckedInputStream;
 import java.util.zip.GZIPInputStream;
@@ -635,115 +631,6 @@ public class IO {
         if (preserveFileDate) {
             destFile.setLastModified(srcFile.lastModified());
         }
-    }
-
-    public static void copyDirectory(Path source, Path target) throws IOException {
-        Path normalizedSource = source.toAbsolutePath().normalize();
-        Path normalizedTarget = target.toAbsolutePath().normalize();
-        if (Files.isSymbolicLink(normalizedSource)
-                || !Files.isDirectory(normalizedSource, LinkOption.NOFOLLOW_LINKS)) {
-            throw new IOException("Copy source must be a regular directory: " + source);
-        }
-        Path resolvedSource = normalizedSource.toRealPath();
-        Path resolvedTarget = resolveEffectivePath(normalizedTarget);
-        if (resolvedSource.startsWith(resolvedTarget) || resolvedTarget.startsWith(resolvedSource)) {
-            throw new IOException("Copy source and target directories cannot overlap");
-        }
-        if (Files.exists(normalizedTarget, LinkOption.NOFOLLOW_LINKS)
-                && (Files.isSymbolicLink(normalizedTarget)
-                || !Files.isDirectory(normalizedTarget, LinkOption.NOFOLLOW_LINKS))) {
-            throw new IOException("Copy target must be a regular directory: " + target);
-        }
-        try (Stream<Path> paths = Files.walk(resolvedSource)) {
-            paths.forEach(sourcePath -> copyDirectoryEntry(
-                    resolvedSource,
-                    resolvedTarget,
-                    resolvedTarget,
-                    sourcePath
-            ));
-        } catch (UncheckedIOException e) {
-            throw e.getCause();
-        }
-    }
-
-    private static void copyDirectoryEntry(Path source, Path target, Path resolvedTarget, Path sourcePath) {
-        Path targetPath = target.resolve(source.relativize(sourcePath));
-        try {
-            if (Files.isSymbolicLink(sourcePath)) {
-                throw new IOException("Copy source contains a symbolic link: " + sourcePath);
-            }
-            Path expectedTargetPath = resolvedTarget.resolve(source.relativize(sourcePath)).normalize();
-            if (!resolveEffectivePath(targetPath).equals(expectedTargetPath)) {
-                throw new IOException("Copy target resolves outside its original directory: " + targetPath);
-            }
-            if (Files.isDirectory(sourcePath, LinkOption.NOFOLLOW_LINKS)) {
-                if (Files.exists(targetPath, LinkOption.NOFOLLOW_LINKS)) {
-                    if (Files.isSymbolicLink(targetPath)
-                            || !Files.isDirectory(targetPath, LinkOption.NOFOLLOW_LINKS)) {
-                        throw new IOException("Copy target contains an invalid directory: " + targetPath);
-                    }
-                } else {
-                    Files.createDirectories(targetPath);
-                }
-                if (Files.isSymbolicLink(targetPath)
-                        || !resolveEffectivePath(targetPath).equals(expectedTargetPath)) {
-                    throw new IOException("Copy target directory changed while being copied: " + targetPath);
-                }
-                return;
-            }
-            if (!Files.isRegularFile(sourcePath, LinkOption.NOFOLLOW_LINKS)) {
-                throw new IOException("Copy source contains a non-regular file: " + sourcePath);
-            }
-            if (Files.exists(targetPath, LinkOption.NOFOLLOW_LINKS)
-                    && (Files.isSymbolicLink(targetPath)
-                    || !Files.isRegularFile(targetPath, LinkOption.NOFOLLOW_LINKS))) {
-                throw new IOException("Copy target contains a non-file path: " + targetPath);
-            }
-            Path parent = Objects.requireNonNull(targetPath.getParent(), "Copy target parent must not be null");
-            Path temporary = Files.createTempFile(parent, ".volmlib-copy-", ".tmp");
-            try {
-                Files.copy(
-                        sourcePath,
-                        temporary,
-                        LinkOption.NOFOLLOW_LINKS,
-                        StandardCopyOption.REPLACE_EXISTING,
-                        StandardCopyOption.COPY_ATTRIBUTES
-                );
-                if (Files.isSymbolicLink(temporary)
-                        || !Files.isRegularFile(temporary, LinkOption.NOFOLLOW_LINKS)) {
-                    throw new IOException("Copy source changed while being copied: " + sourcePath);
-                }
-                if (!resolveEffectivePath(parent).equals(expectedTargetPath.getParent())) {
-                    throw new IOException("Copy target parent changed while being copied: " + parent);
-                }
-                Files.move(temporary, targetPath, StandardCopyOption.REPLACE_EXISTING);
-            } finally {
-                Files.deleteIfExists(temporary);
-            }
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
-    }
-
-    private static Path resolveEffectivePath(Path path) throws IOException {
-        Path normalized = path.toAbsolutePath().normalize();
-        Path existing = normalized;
-        Deque<Path> missing = new ArrayDeque<>();
-        while (existing != null && !Files.exists(existing, LinkOption.NOFOLLOW_LINKS)) {
-            Path name = existing.getFileName();
-            if (name != null) {
-                missing.addFirst(name);
-            }
-            existing = existing.getParent();
-        }
-        if (existing == null) {
-            throw new IOException("Copy path has no existing ancestor: " + path);
-        }
-        Path resolved = existing.toRealPath();
-        for (Path name : missing) {
-            resolved = resolved.resolve(name);
-        }
-        return resolved.normalize();
     }
 
     /**
@@ -1792,48 +1679,6 @@ public class IO {
 
         int ch2 = input2.read();
         return (ch2 == -1);
-    }
-
-    public static void write(File file, Object doc) {
-        try {
-            File parent = file.getParentFile();
-            if (parent != null) {
-                parent.mkdirs();
-            }
-
-            try (FileWriter writer = new FileWriter(file)) {
-                Class<?> outputFormatClass = Class.forName("org.dom4j.io.OutputFormat");
-                Class<?> xmlWriterClass = Class.forName("org.dom4j.io.XMLWriter");
-                Class<?> documentClass = Class.forName("org.dom4j.Document");
-
-                Object format = outputFormatClass.getMethod("createPrettyPrint").invoke(null);
-                Object xmlWriter = xmlWriterClass
-                        .getConstructor(Writer.class, outputFormatClass)
-                        .newInstance(writer, format);
-                xmlWriterClass.getMethod("write", documentClass).invoke(xmlWriter, doc);
-            }
-        } catch (Throwable e) {
-            throw new RuntimeException("Failed to write XML file: " + file, e);
-        }
-    }
-
-    @SuppressWarnings("unchecked")
-    public static <T> T read(File file) {
-        try {
-            if (file.exists()) {
-                Class<?> saxReaderClass = Class.forName("org.dom4j.io.SAXReader");
-                Object saxReader = saxReaderClass.getConstructor().newInstance();
-                return (T) saxReaderClass.getMethod("read", File.class).invoke(saxReader, file);
-            }
-
-            Class<?> documentHelperClass = Class.forName("org.dom4j.DocumentHelper");
-            Object doc = documentHelperClass.getMethod("createDocument").invoke(null);
-            Object project = doc.getClass().getMethod("addElement", String.class).invoke(doc, "project");
-            project.getClass().getMethod("addAttribute", String.class, String.class).invoke(project, "version", "4");
-            return (T) doc;
-        } catch (Throwable e) {
-            throw new RuntimeException("Failed to read XML file: " + file, e);
-        }
     }
 
     public static <T extends Closeable> void write(File file, IOBuilder<T> builder, IOAction<T> action) throws IOException {

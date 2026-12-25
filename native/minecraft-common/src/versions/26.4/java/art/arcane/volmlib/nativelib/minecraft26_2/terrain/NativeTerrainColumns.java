@@ -4,13 +4,9 @@ import art.arcane.volmlib.nativelib.terrain.NativeBlockColumn;
 import art.arcane.volmlib.nativelib.terrain.NativeTerrainColumnPolicy;
 import art.arcane.volmlib.nativelib.terrain.NativeTerrainColumnPolicy.ColumnSession;
 import art.arcane.volmlib.nativelib.terrain.NativeTerrainColumnPolicy.Query;
-import art.arcane.volmlib.nativelib.terrain.NativeTerrainColumnPolicy.FlatColumn;
-import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.LevelHeightAccessor;
 import net.minecraft.world.level.levelgen.NoiseColumn;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
 
 import java.util.Optional;
@@ -29,9 +25,6 @@ public final class NativeTerrainColumns {
     }
 
     public int baseHeight(int x, int z, Heightmap.Types type, LevelHeightAccessor height) {
-        if (policy.usesFlatTerrain()) {
-            return policy.flatBaseHeight();
-        }
         try (ColumnSession session = policy.openQuery(new Query(x, z, "bukkit_nms_base_height"))) {
             NativeTerrainHeightCache.Query cacheQuery = new NativeTerrainHeightCache.Query(
                     session.runtimeId(), x, z, type, height.getMinY(), height.getHeight());
@@ -45,15 +38,6 @@ public final class NativeTerrainColumns {
     }
 
     public NoiseColumn baseColumn(int x, int z, LevelHeightAccessor height) {
-        if (policy.usesFlatTerrain()) {
-            FlatColumn flat = policy.flatColumn(x, z);
-            NoiseColumn column = new NoiseColumn(height.getMinY(), height.getHeight());
-            BlockState floor = BuiltInRegistries.BLOCK.getValue(Identifier.parse(flat.floorBlock())).defaultBlockState();
-            if (flat.floorY() >= height.getMinY() && flat.floorY() <= height.getMaxY()) {
-                NativeTransitionColumn.set(column, flat.floorY(), floor);
-            }
-            return column;
-        }
         try (ColumnSession session = policy.openQuery(new Query(x, z, "bukkit_nms_base_column"))) {
             Optional<? extends NativeBlockColumn> resolved = session.resolvedColumn();
             if (resolved.isPresent()) {

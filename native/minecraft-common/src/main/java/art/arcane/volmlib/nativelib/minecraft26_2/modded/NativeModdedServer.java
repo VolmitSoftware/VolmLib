@@ -15,7 +15,6 @@ import net.minecraft.world.level.storage.LevelResource;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -51,13 +50,6 @@ public final class NativeModdedServer {
             NativeModdedServer host = server.get();
             return host == null ? null : host.server.reloadableRegistries().lookup();
         }, warnings));
-    }
-
-    public static NativeTileReader tileReader(Supplier<NativeModdedServer> server) {
-        return new NativeTileReader(() -> {
-            NativeModdedServer host = server.get();
-            return host == null ? null : host.registryAccess();
-        });
     }
 
     public RegistryAccess registryAccess() {
@@ -163,14 +155,6 @@ public final class NativeModdedServer {
     public Path dimensionFolder(String dimension) {
         return DimensionType.getStorageFolder(
                 ResourceKey.create(Registries.DIMENSION, Identifier.parse(dimension)), root());
-    }
-
-    public Collection<String> availableDatapacks() {
-        return server.getPackRepository().getAvailableIds();
-    }
-
-    public Collection<String> selectedDatapacks() {
-        return server.getPackRepository().getSelectedIds();
     }
 
     public boolean owns(NativeWorld world) {

@@ -1,22 +1,5 @@
 package art.arcane.volmlib.nativelib.v26_2_R1.terrain;
 
-import net.minecraft.world.level.chunk.ChunkGenerator;
-import net.minecraft.core.Registry;
-import net.minecraft.core.registries.Registries;
-import net.minecraft.resources.Identifier;
-import net.minecraft.world.level.levelgen.structure.Structure;
-import net.minecraft.core.Holder;
-import net.minecraft.world.level.levelgen.RandomState;
-import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplateManager;
-import net.minecraft.world.level.StructureManager;
-import net.minecraft.world.level.biome.BiomeSource;
-import net.minecraft.world.level.ChunkPos;
-import net.minecraft.world.level.levelgen.structure.StructureStart;
-import net.minecraft.world.level.levelgen.structure.BoundingBox;
-import net.minecraft.world.level.levelgen.WorldgenRandom;
-import net.minecraft.world.level.levelgen.XoroshiroRandomSource;
-import org.bukkit.World;
-import art.arcane.volmlib.nativelib.minecraft26_2.terrain.NativeStructureGenerationException;
 import art.arcane.volmlib.nativelib.terrain.BukkitTerrainBuffer;
 import art.arcane.volmlib.nativelib.terrain.NativeSectionVolume;
 import art.arcane.volmlib.nativelib.terrain.NativeTerrainAccess;
@@ -104,71 +87,6 @@ public class NativeTerrainAccessImpl extends NativeBiomeAccessImpl implements Na
         } catch (Throwable e) {
             LOG.log(Level.SEVERE, "Native terrain write failed", e);
             return false;
-        }
-    }
-
-    @Override
-    public int[] placeStructure(World world, int chunkX, int chunkZ, String structureKey, long seed, int maxSpan) {
-        try {
-            ServerLevel level = ((CraftWorld) world).getHandle();
-            ChunkGenerator generator = level.getChunkSource().getGenerator();
-            Registry<Structure> reg = registry().lookupOrThrow(Registries.STRUCTURE);
-            Structure structure = reg.getValue(Identifier.parse(structureKey));
-            if (structure == null) {
-                return null;
-            }
-            Holder<Structure> holder = reg.wrapAsHolder(structure);
-            RandomState randomState = level.getChunkSource().randomState();
-            StructureTemplateManager templateManager = level.getStructureManager();
-            StructureManager structureManager = level.structureManager();
-            BiomeSource biomeSource = generator.getBiomeSource();
-            ChunkPos chunkPos = new ChunkPos(chunkX, chunkZ);
-
-            StructureStart start = structure.generate(
-                    holder,
-                    level.dimension(),
-                    level.registryAccess(),
-                    generator,
-                    biomeSource,
-                    randomState,
-                    templateManager,
-                    seed,
-                    chunkPos,
-                    0,
-                    level,
-                    biome -> true);
-
-            if (start == null || !start.isValid()) {
-                return null;
-            }
-
-            BoundingBox box = start.getBoundingBox();
-            int spanX = box.maxX() - box.minX() + 1;
-            int spanY = box.maxY() - box.minY() + 1;
-            int spanZ = box.maxZ() - box.minZ() + 1;
-            if (maxSpan > 0 && (spanX > maxSpan || spanZ > maxSpan || spanY > maxSpan)) {
-                return null;
-            }
-
-            WorldgenRandom random = new WorldgenRandom(new XoroshiroRandomSource(seed));
-            int minCX = box.minX() >> 4;
-            int maxCX = box.maxX() >> 4;
-            int minCZ = box.minZ() >> 4;
-            int maxCZ = box.maxZ() >> 4;
-            for (int cx = minCX; cx <= maxCX; cx++) {
-                for (int cz = minCZ; cz <= maxCZ; cz++) {
-                    level.getChunk(cx, cz);
-                    ChunkPos cp = new ChunkPos(cx, cz);
-                    BoundingBox chunkBox = new BoundingBox(
-                            cp.getMinBlockX(), box.minY(), cp.getMinBlockZ(),
-                            cp.getMaxBlockX(), box.maxY(), cp.getMaxBlockZ());
-                    start.placeInChunk(level, structureManager, generator, random, chunkBox, cp);
-                }
-            }
-            return new int[]{box.minX(), box.minY(), box.minZ(), box.maxX(), box.maxY(), box.maxZ()};
-        } catch (RuntimeException e) {
-            throw NativeStructureGenerationException.failure(
-                    "capture placement", structureKey, chunkX, chunkZ, e);
         }
     }
 

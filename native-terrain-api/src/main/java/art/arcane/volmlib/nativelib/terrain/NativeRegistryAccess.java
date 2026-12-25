@@ -34,8 +34,4 @@ public interface NativeRegistryAccess extends NativeBlockAccess {
     KList<String> getStructureBiomeKeys(String structureKey);
 
     KList<String> getPossibleBiomeKeys(World world);
-
-    KList<String> getObjectFeatureKeys();
-
-    boolean placeFeature(World world, int x, int y, int z, String featureKey, long seed);
 }

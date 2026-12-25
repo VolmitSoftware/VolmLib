@@ -6,7 +6,6 @@ import art.arcane.volmlib.nativelib.terrain.structure.StructureOwnershipRecordVi
 import org.bukkit.World;
 import org.bukkit.NamespacedKey;
 import java.util.List;
-import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 
 @NativeBinding("terrain.NativeWorldGenerationImpl")
@@ -15,15 +14,13 @@ public interface NativeWorldGeneration {
     void inject(World world, NativeBukkitGeneratorContext<C, D, P, O, R> context) throws NoSuchFieldException, IllegalAccessException;
     void attachOverworldSpawners(World world) throws NoSuchFieldException, IllegalAccessException;
     Dimension dimension(World world);
-    ScopeResult scope(ScopeRequest request) throws NoSuchFieldException, IllegalAccessException;
+    void prepareStructures(StructureStateRequest request) throws NoSuchFieldException, IllegalAccessException;
     CompletableFuture<Void> completeBootstrap(World world) throws NoSuchFieldException, IllegalAccessException;
     void abandonBootstrap(World world);
     NativeWorldLifecycleFactory.Controller lifecycle(NativeWorldLifecyclePolicy policy);
     boolean missingDimensionTypes(List<NamespacedKey> keys);
 
     record Dimension(String key, int minimumY, int height, int logicalHeight, int worldMinimumY, int worldHeight) { }
-    record ScopeRequest(World world, StructureScope scope, Set<String> declaredSources,
-                        StructureFrequencyControl control, ScopeMode mode) { }
-    record ScopeResult(int retainedManagedSets, int excludedManagedSets) { }
-    enum ScopeMode { IMMEDIATE, RETAINED, AUTHORING }
+    record StructureStateRequest(World world, StructureFrequencyControl control, StructureStateMode mode) { }
+    enum StructureStateMode { IMMEDIATE, RETAINED }
 }

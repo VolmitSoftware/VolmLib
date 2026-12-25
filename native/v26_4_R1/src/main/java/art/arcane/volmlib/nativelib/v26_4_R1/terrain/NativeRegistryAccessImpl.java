@@ -6,9 +6,6 @@ import art.arcane.volmlib.nativelib.v26_4_R1.terrain.NativeJigsawMetadata;
 import art.arcane.volmlib.nativelib.v26_4_R1.terrain.VanillaStructureBiomes;
 import art.arcane.volmlib.util.collection.KList;
 import java.util.Map;
-import java.util.logging.Level;
-import java.util.logging.Logger;
-import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.Registry;
 import net.minecraft.core.RegistryAccess;
@@ -18,12 +15,6 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.biome.BiomeSource;
-import net.minecraft.world.level.levelgen.WorldgenRandom;
-import net.minecraft.world.level.levelgen.XoroshiroRandomSource;
-import net.minecraft.world.level.levelgen.feature.AbstractHugeMushroomFeature;
-import net.minecraft.world.level.levelgen.feature.FallenTreeFeature;
-import net.minecraft.world.level.levelgen.feature.Feature;
-import net.minecraft.world.level.levelgen.feature.TreeFeature;
 import net.minecraft.world.level.levelgen.structure.Structure;
 import net.minecraft.world.level.levelgen.structure.structures.JigsawStructure;
 import org.bukkit.Bukkit;
@@ -31,10 +22,8 @@ import org.bukkit.World;
 import org.bukkit.block.Biome;
 import org.bukkit.craftbukkit.CraftServer;
 import org.bukkit.craftbukkit.CraftWorld;
-import org.bukkit.generator.ChunkGenerator;
 
 public class NativeRegistryAccessImpl extends NativeBlockAccessImpl implements NativeRegistryAccess {
-    private static final Logger LOG = Logger.getLogger("VolmLib-Native");
 
     @Override
     public KList<Biome> getBiomes() {
@@ -224,58 +213,5 @@ public class NativeRegistryAccessImpl extends NativeBlockAccessImpl implements N
                     + (world == null ? "<null>" : world.getName()) + "'", e);
         }
         return keys;
-    }
-
-    @Override
-    public KList<String> getObjectFeatureKeys() {
-        KList<String> keys = new KList<>();
-        try {
-            Registry<Feature> reg = registry().lookupOrThrow(Registries.FEATURE);
-            for (Identifier id : reg.keySet()) {
-                Feature cf = reg.getValue(id);
-                if (cf == null) {
-                    continue;
-                }
-                String group = classifyFeature(cf);
-                if (group == null) {
-                    continue;
-                }
-                keys.add(group + "|" + id);
-            }
-        } catch (Throwable e) {
-            LOG.log(Level.SEVERE, "Native registry operation failed", e);
-        }
-        return keys;
-    }
-
-    private static String classifyFeature(Feature feature) {
-        if (feature instanceof TreeFeature) {
-            return "trees";
-        }
-        if (feature instanceof FallenTreeFeature) {
-            return "fallen_trees";
-        }
-        if (feature instanceof AbstractHugeMushroomFeature) {
-            return "mushrooms";
-        }
-        return null;
-    }
-
-    @Override
-    public boolean placeFeature(World world, int x, int y, int z, String featureKey, long seed) {
-        try {
-            ServerLevel level = ((CraftWorld) world).getHandle();
-            net.minecraft.world.level.chunk.ChunkGenerator generator = level.getChunkSource().getGenerator();
-            Registry<Feature> reg = registry().lookupOrThrow(Registries.FEATURE);
-            Feature cf = reg.getValue(Identifier.parse(featureKey));
-            if (cf == null) {
-                return false;
-            }
-            WorldgenRandom random = new WorldgenRandom(new XoroshiroRandomSource(seed));
-            return cf.place(level, generator, random, new BlockPos(x, y, z));
-        } catch (Throwable e) {
-            LOG.log(Level.SEVERE, "Native registry operation failed", e);
-            return false;
-        }
     }
 }

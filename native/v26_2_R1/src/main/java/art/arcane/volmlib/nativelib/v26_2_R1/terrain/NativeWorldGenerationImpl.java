@@ -2,7 +2,7 @@ package art.arcane.volmlib.nativelib.v26_2_R1.terrain;
 
 import art.arcane.volmlib.nativelib.v26_2_R1.terrain.NativeChunkGenerator;
 import art.arcane.volmlib.nativelib.v26_2_R1.terrain.NativeStructureStateLifecycle;
-import art.arcane.volmlib.nativelib.v26_2_R1.terrain.NativeStructureSetFilter;
+import art.arcane.volmlib.nativelib.v26_2_R1.terrain.NativeStructureFrequencyFilter;
 import art.arcane.volmlib.nativelib.v26_2_R1.terrain.NativeWorldLifecycle;
 import art.arcane.volmlib.nativelib.terrain.NativeTerrainSnapshots;
 import art.arcane.volmlib.nativelib.v26_2_R1.terrain.NativeTerrainSnapshotsImpl;
@@ -192,48 +192,33 @@ public final class NativeWorldGenerationImpl implements NativeWorldGeneration {
     }
 
     @Override
-    public ScopeResult scope(ScopeRequest request) throws NoSuchFieldException, IllegalAccessException {
+    public void prepareStructures(StructureStateRequest request) throws NoSuchFieldException, IllegalAccessException {
         World world = request.world();
         ServerLevel level = ((CraftWorld) world).getHandle();
         ChunkMap chunkMap = level.getChunkSource().chunkMap;
         ChunkGeneratorStructureState currentState = level.getChunkSource().getGeneratorState();
         ChunkGenerator generator = structureGenerator(level);
-        ChunkGeneratorStructureState scopedState = createStructureState(level, generator, currentState);
+        ChunkGeneratorStructureState preparedState = createStructureState(level, generator, currentState);
         Registry<StructureSet> structureSetRegistry =
                 level.registryAccess().lookupOrThrow(Registries.STRUCTURE_SET);
-        NativeStructureSetFilter.Selection selection = NativeStructureSetFilter.filter(
-                scopedState.possibleStructureSets(),
-                request.scope(),
-                request.declaredSources(),
+        List<Holder<StructureSet>> structureSets = NativeStructureFrequencyFilter.scale(
+                preparedState.possibleStructureSets(),
                 request.control(),
-                NativeStructureSetFilter.keyIndex(
+                NativeStructureFrequencyFilter.keyIndex(
                         structureSetRegistry.listElements().toList()));
 
-        Field possibleSetsField = getField(scopedState.getClass(), List.class);
+        Field possibleSetsField = getField(preparedState.getClass(), List.class);
         possibleSetsField.setAccessible(true);
-        possibleSetsField.set(scopedState, selection.structureSets());
+        possibleSetsField.set(preparedState, structureSets);
 
         Field stateField = getField(chunkMap.getClass(), ChunkGeneratorStructureState.class);
         stateField.setAccessible(true);
-        boolean studioBootstrap = request.mode() == ScopeMode.RETAINED;
-        boolean authoringStudio = request.mode() == ScopeMode.AUTHORING;
-        if (authoringStudio) {
-            requireNativeGenerator(generator);
-            if (currentState.possibleStructureSets().isEmpty()) {
-                currentState.ensureStructuresGenerated();
-            } else {
-                ChunkGeneratorStructureState bootstrapState = createStructureState(level, generator, currentState);
-                Field bootstrapSetsField = getField(bootstrapState.getClass(), List.class);
-                bootstrapSetsField.setAccessible(true);
-                bootstrapSetsField.set(bootstrapState, List.of());
-                bootstrapState.ensureStructuresGenerated();
-                stateField.set(chunkMap, bootstrapState);
-            }
-        } else if (studioBootstrap) {
+        boolean studioBootstrap = request.mode() == StructureStateMode.RETAINED;
+        if (studioBootstrap) {
             NativeChunkGenerator<?, ?, ?, ?, ?> nativeGenerator = requireNativeGenerator(generator);
-            nativeGenerator.structureStateLifecycle().retainState(level, chunkMap, scopedState);
+            nativeGenerator.structureStateLifecycle().retainState(level, chunkMap, preparedState);
             try {
-                stateField.set(chunkMap, scopedState);
+                stateField.set(chunkMap, preparedState);
             } catch (IllegalAccessException | RuntimeException | Error failure) {
                 nativeGenerator.structureStateLifecycle().abandonRetainedState();
                 throw failure;
@@ -241,12 +226,9 @@ public final class NativeWorldGenerationImpl implements NativeWorldGeneration {
         } else {
             initializeAndPublishStructureState(
                     generator,
-                    scopedState,
-                    () -> stateField.set(chunkMap, scopedState));
+                    preparedState,
+                    () -> stateField.set(chunkMap, preparedState));
         }
-        return new ScopeResult(
-                selection.retainedManagedSets(),
-                selection.excludedManagedSets());
     }
 
     @Override
