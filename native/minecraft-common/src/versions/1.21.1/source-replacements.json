@@ -592,6 +592,12 @@
         "replacement": "startChunk.z"
       }
     ],
+    "modded/art/arcane/volmlib/nativelib/minecraft26_2/modded/NativeModdedLand.java": [
+      {
+        "pattern": "server\\.getWorldGenSettings\\(\\)\\.dimensions\\(\\)\\.dimensions\\(\\)",
+        "replacement": "NativePersistedDimensions.saved()"
+      }
+    ],
     "modded/art/arcane/volmlib/nativelib/minecraft26_2/modded/NativeWorldgenScan.java": [
       {
         "pattern": "\\baccess\\.lookupOrThrow\\(",

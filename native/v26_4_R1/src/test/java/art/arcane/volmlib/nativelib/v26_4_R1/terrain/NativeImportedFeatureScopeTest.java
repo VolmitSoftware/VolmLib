@@ -66,22 +66,12 @@ public class NativeImportedFeatureScopeTest {
         }
 
         @Override
-        public boolean shouldGenerateStepOrdinal(int step) {
+        public boolean shouldGenerate(String featureKey, int step) {
             return true;
         }
 
         @Override
-        public boolean shouldGenerate(String featureKey) {
-            return true;
-        }
-
-        @Override
-        public boolean hasFeatureFilter() {
-            return false;
-        }
-
-        @Override
-        public boolean hasBiomeFeatureRules() {
+        public boolean narrowsBiomes() {
             return true;
         }
 

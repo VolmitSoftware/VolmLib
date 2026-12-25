@@ -12,6 +12,7 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.server.ReloadableServerRegistries;
 import net.minecraft.server.dedicated.DedicatedServer;
+import net.minecraft.server.packs.repository.PackRepository;
 import net.minecraft.tags.TagKey;
 import org.bukkit.Bukkit;
 import org.bukkit.craftbukkit.CraftServer;
@@ -58,6 +59,20 @@ public class NativeRegistryKeyTest {
             IllegalStateException unknown = assertThrows(IllegalStateException.class,
                     () -> access.getRegistryKeys("worldgen/unknown"));
             assertTrue(unknown.getMessage().contains("worldgen/unknown"));
+        }
+    }
+
+    @Test
+    public void readsThePacksThatAreSwitchedOn() {
+        CraftServer server = mock(CraftServer.class);
+        DedicatedServer nativeServer = mock(DedicatedServer.class);
+        PackRepository packs = mock(PackRepository.class);
+        when(server.getServer()).thenReturn(nativeServer);
+        when(nativeServer.getPackRepository()).thenReturn(packs);
+        when(packs.getSelectedIds()).thenReturn(List.of("vanilla", "file/highlands.zip"));
+        try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
+            bukkit.when(Bukkit::getServer).thenReturn(server);
+            assertEquals(List.of("vanilla", "file/highlands.zip"), new NativeRegistryAccessImpl().getEnabledDatapacks());
         }
     }
 

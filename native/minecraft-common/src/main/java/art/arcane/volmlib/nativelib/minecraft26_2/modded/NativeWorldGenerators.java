@@ -9,10 +9,10 @@ public final class NativeWorldGenerators {
     }
 
     public static <T> T find(NativeWorld world, Class<T> type) {
-        if (world == null) {
-            return null;
-        }
-        ChunkGenerator generator = ((ServerLevel) world.nativeHandle()).getChunkSource().getGenerator();
+        return world == null ? null : find(((ServerLevel) world.nativeHandle()).getChunkSource().getGenerator(), type);
+    }
+
+    static <T> T find(ChunkGenerator generator, Class<T> type) {
         if (type.isInstance(generator)) {
             return type.cast(generator);
         }

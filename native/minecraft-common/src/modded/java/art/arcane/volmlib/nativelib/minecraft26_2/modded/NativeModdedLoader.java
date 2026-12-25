@@ -43,6 +43,9 @@ public interface NativeModdedLoader {
 
     List<NativeModMetadata> mods();
 
+    /** Where the loaded mods are, without the game, the loader and the mods inside other mods. */
+    List<NativeModFile> modFiles();
+
     NativeModdedServer currentServer();
 
     ModdedServerAccess serverAccess();
@@ -62,6 +65,9 @@ public interface NativeModdedLoader {
     boolean canBreakBlock(ServerLevel level, ServerPlayer player, BlockPos position, BlockState state);
 
     boolean checkSpawnPosition(Mob mob, ServerLevelAccessor level, EntitySpawnReason reason);
+
+    /** The id of the mod that a class comes from, empty when it comes from none. */
+    String modOf(Class<?> type);
 
     Biome unmodifiedBiome(Biome biome);
 }

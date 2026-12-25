@@ -110,9 +110,8 @@ public final class NativeTileData implements Cloneable {
      * <p>
      * Both forms are stored because the map form is lossy: {@link #fromTag(Tag, int, int)} collapses ByteArray,
      * IntArray and LongArray tags to a plain List, and pasting that back produces a ListTag, which Minecraft rejects
-     * where it expects an array - a player head's {@code profile.id} (IntArray of 4) is the common case. Modded paste
-     * reads the SNBT first ({@link #payload()}), so a modded capture pastes byte-identical on a mod loader; Bukkit
-     * still reads the map form and accepts the array-shaped members degrading to lists, as it did before.
+     * where it expects an array - a player head's {@code profile.id} (IntArray of 4) is the common case. Every
+     * platform reads the SNBT first ({@link #payload()}) and writes it, so a capture pastes byte-identical everywhere.
      * <p>
      * The SNBT is dropped when the captured tag itself has a root member named {@code nbt}, since that member owns the
      * map key; such a tile keeps the pre-existing lossy behaviour on both platforms. No vanilla block entity has one.

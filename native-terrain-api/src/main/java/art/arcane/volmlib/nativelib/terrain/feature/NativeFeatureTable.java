@@ -5,4 +5,6 @@ public interface NativeFeatureTable {
     int biomeCount();
     int stepCount();
     int derivativeCount();
+    /** The features this table places. Zero means that no chunk needs the feature pass. */
+    int featureCount();
 }

@@ -271,7 +271,7 @@ public class NativeImportedFeatureBlockChangeTest {
                 return null;
             }).when(policy).invalidateBlockChanges(any());
             when(control.shouldGenerateFeatures()).thenReturn(true);
-            when(control.shouldGenerateStepOrdinal(anyInt())).thenReturn(true);
+            when(control.shouldGenerate(any(), anyInt())).thenReturn(true);
             when(level.registryAccess()).thenReturn(registries);
             when(registries.lookupOrThrow(Registries.BIOME)).thenReturn(biomeRegistry);
             when(registries.lookupOrThrow(Registries.PLACED_FEATURE)).thenReturn(featureRegistry);

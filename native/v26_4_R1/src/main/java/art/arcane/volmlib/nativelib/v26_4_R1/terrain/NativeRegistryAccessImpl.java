@@ -64,6 +64,11 @@ public class NativeRegistryAccessImpl extends NativeBlockAccessImpl implements N
     }
 
     @Override
+    public KList<String> getEnabledDatapacks() {
+        return new KList<>(((CraftServer) Bukkit.getServer()).getServer().getPackRepository().getSelectedIds());
+    }
+
+    @Override
     public KList<String> getStructureKeys() {
         KList<String> keys = new KList<>();
         try {

@@ -152,6 +152,11 @@ public final class NativeModdedServer {
         return server.getWorldPath(LevelResource.DATAPACK_DIR);
     }
 
+    /** The ids of the packs that are switched on, {@code file/} and the name for those in {@link #datapacks()}, the strongest last. */
+    public List<String> enabledDatapacks() {
+        return List.copyOf(server.getPackRepository().getSelectedIds());
+    }
+
     public Path dimensionFolder(String dimension) {
         return DimensionType.getStorageFolder(
                 ResourceKey.create(Registries.DIMENSION, Identifier.parse(dimension)), root());

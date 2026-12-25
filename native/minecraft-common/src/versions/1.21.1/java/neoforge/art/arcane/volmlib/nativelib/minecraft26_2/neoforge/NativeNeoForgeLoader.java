@@ -5,6 +5,7 @@ import art.arcane.volmlib.nativelib.minecraft26_2.modded.ModdedServerAccess;
 import art.arcane.volmlib.nativelib.minecraft26_2.modded.ModdedServerLevels;
 import art.arcane.volmlib.nativelib.terrain.NativeWorld;
 
+import art.arcane.volmlib.nativelib.minecraft26_2.modded.NativeModFile;
 import art.arcane.volmlib.nativelib.minecraft26_2.modded.NativeModMetadata;
 import art.arcane.volmlib.nativelib.minecraft26_2.modded.NativeModdedLoader;
 import art.arcane.volmlib.nativelib.modded.NativeLoaderOptions;
@@ -39,6 +40,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.io.File;
+import java.nio.file.Files;
 import java.nio.file.Path;
 
 public final class NativeNeoForgeLoader implements NativeModdedLoader {
@@ -85,6 +87,24 @@ public final class NativeNeoForgeLoader implements NativeModdedLoader {
             mods.add(new NativeModMetadata(info.getModId(), info.getDisplayName(), info.getVersion().toString()));
         }
         return List.copyOf(mods);
+    }
+
+    @Override
+    public List<NativeModFile> modFiles() {
+        List<NativeModFile> files = new ArrayList<>();
+        for (IModFileInfo info : ModList.get().getModFiles()) {
+            Path path = info.getFile().getFilePath();
+            if (info.getMods().isEmpty() || info.getFile().getDiscoveryAttributes().parent() != null) {
+                continue;
+            }
+            IModInfo mod = info.getMods().getFirst();
+            if (mod.getModId().equals("minecraft") || mod.getModId().equals("neoforge")) {
+                continue;
+            }
+            files.add(new NativeModFile(new NativeModMetadata(mod.getModId(), mod.getDisplayName(), mod.getVersion().toString()),
+                    Files.isRegularFile(path) ? List.of(path) : List.of(info.getFile().getSecureJar().getRootPath())));
+        }
+        return List.copyOf(files);
     }
 
     @Override
@@ -154,6 +174,17 @@ public final class NativeNeoForgeLoader implements NativeModdedLoader {
     public boolean checkSpawnPosition(Mob mob, ServerLevelAccessor level, MobSpawnType reason) {
         return EventHooks.checkSpawnPosition(mob, level, reason);
     }
+    @Override
+    public String modOf(Class<?> type) {
+        String module = type.getModule().getName();
+        for (IModInfo info : ModList.get().getMods()) {
+            if (info.getOwningFile().moduleName().equals(module)) {
+                return info.getModId();
+            }
+        }
+        return "";
+    }
+
     @Override
     public Biome unmodifiedBiome(Biome biome) {
         return biome;

@@ -604,8 +604,8 @@ public final class NativeModdedChunkGenerator<C, P extends StructureStartPlan, O
             }
             importedFeatures.prepare(current);
             // Vanilla's placed-feature pass, on THIS thread and never on ModdedGenPool: the FEATURES chunk
-            // step writes into the eight neighbouring chunks and is not parallel-safe. Inert unless the
-            // dimension set importedFeatures.enabled.
+            // step writes into the eight neighbouring chunks and is not parallel-safe. Inert when
+            // the biomes of the dimension declare no feature that importedFeatures lets through.
             NativeFeatureTable featureTable = importedFeatures.placementTable(current);
             if (featureTable != null) {
                 importedFeatures.nativeFeatures().run(level, chunk, this, featureTable);

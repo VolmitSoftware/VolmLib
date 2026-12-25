@@ -15,6 +15,9 @@ public interface NativeRegistryAccess extends NativeBlockAccess {
     /** Every tag of a server registry, without the leading {@code #}. */
     KList<String> getTagKeys(String registry);
 
+    /** The ids of the packs that are switched on, {@code file/} and the name for those in the datapacks folder, the strongest last. */
+    KList<String> getEnabledDatapacks();
+
     KList<String> getStructureKeys();
 
     KList<String> getJigsawStructureKeys();

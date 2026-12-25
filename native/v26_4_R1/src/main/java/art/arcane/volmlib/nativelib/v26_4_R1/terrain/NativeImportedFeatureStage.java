@@ -33,6 +33,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -45,13 +46,14 @@ import art.arcane.volmlib.nativelib.terrain.NativePlacementFailures;
 import art.arcane.volmlib.nativelib.terrain.NativeBlockChangeSet;
 import art.arcane.volmlib.nativelib.terrain.NativeBlockChangeSnapshot;
 import net.minecraft.world.level.block.Block;
+import art.arcane.volmlib.nativelib.terrain.feature.NativeFeatureSelection;
 import art.arcane.volmlib.nativelib.terrain.feature.NativeImportedFeatureControl;
 import art.arcane.volmlib.nativelib.terrain.feature.NativeImportedFeaturePolicy;
 
 /**
- * Bukkit twin of the modded imported-feature stage. Same control, same semantics, same seeds: with
- * {@code importedFeatures.enabled} the vanilla placed-feature pass runs over Iris terrain, and with the
- * control off nothing here allocates or runs.
+ * Bukkit twin of the modded imported-feature stage. Same control, same semantics, same seeds: the vanilla
+ * placed-feature pass runs over Iris terrain for the features that the control lets through. A dimension
+ * whose biomes declare none of those keeps no table, and its chunks never reach the pass.
  *
  * <p>Iris does its own native structure pass and calls the delegate with {@code addVanillaDecorations=false},
  * so the vanilla feature half never runs on its own. This reproduces that half only - structures are never
@@ -72,8 +74,7 @@ public final class NativeImportedFeatureStage<D> {
 
     /**
      * Generation settings for one biome holder, mapping Iris custom biomes onto their vanilla derivative.
-     * Pass-through while the control is off, which is what keeps {@code BiomeFilter} behaving exactly as it
-     * does today.
+     * Null without a table, so {@code BiomeFilter} then asks the biome itself.
      */
     public BiomeGenerationSettings generationSettings(Holder<Biome> biome) {
         RuntimeFeatureState<D> state = currentState();
@@ -142,11 +143,11 @@ public final class NativeImportedFeatureStage<D> {
                     + ": feature table construction failed: " + error, error);
             return new RuntimeFeatureState<>(dimension, null);
         }
-        if (built == null) {
+        if (built == null || built.placed().size() == 0) {
             return new RuntimeFeatureState<>(dimension, null);
         }
-        policy.info("importedFeatures on for " + dimensionKey() + ": " + built.biomes().size()
-                + " biomes, " + built.steps().size() + " steps, " + built.derivatives().size()
+        policy.info("importedFeatures on for " + dimensionKey() + ": " + built.placed().size()
+                + " features, " + built.biomes().size() + " biomes, " + built.steps().size() + " steps, " + built.derivatives().size()
                 + " custom-biome derivative maps");
         return new RuntimeFeatureState<>(dimension, built);
     }
@@ -186,12 +187,14 @@ public final class NativeImportedFeatureStage<D> {
             }
             policy.error("importedFeatures is off for " + dimensionKey()
                     + ": the registered placed features cannot be ordered. " + message
-                    + ". Remove or reorder the conflicting content, or leave importedFeatures.enabled false.", error);
+                    + ". Deny one of them in one of the biomes with importedFeatures.biomeRules.", error);
             return null;
         }
-        boolean filtered = control.hasFeatureFilter();
-        return new FeatureTable(control, List.copyOf(biomes), Set.copyOf(biomes),
-                Map.copyOf(byKey), steps, Map.copyOf(derivatives), Map.copyOf(scoped), filtered);
+        NativeFeatureSelection placed = NativeFeatureSelection.of(control,
+                steps.stream().map(FeatureSorter.StepFeatureData::features).toList(),
+                featureKeys(biomes, derivatives, scoped)::get);
+        return new FeatureTable(placed, List.copyOf(biomes), Set.copyOf(biomes),
+                Map.copyOf(byKey), steps, Map.copyOf(derivatives), Map.copyOf(scoped));
     }
 
     private Map<String, Holder<Biome>> customBiomeDerivatives(Registry<Biome> registry,
@@ -241,10 +244,24 @@ public final class NativeImportedFeatureStage<D> {
                 : mapped.value().getGenerationSettings();
     }
 
+    private static Map<PlacedFeature, String> featureKeys(List<Holder<Biome>> biomes, Map<String, Holder<Biome>> derivatives,
+                                                          Map<String, BiomeGenerationSettings> scoped) {
+        Map<PlacedFeature, String> keys = new IdentityHashMap<>();
+        for (Holder<Biome> biome : biomes) {
+            for (HolderSet<PlacedFeature> step : settingsFor(biome, derivatives, scoped).features()) {
+                for (Holder<PlacedFeature> feature : step) {
+                    feature.unwrapKey().ifPresent((ResourceKey<PlacedFeature> key) ->
+                            keys.put(feature.value(), key.identifier().toString()));
+                }
+            }
+        }
+        return keys;
+    }
+
     private static Map<String, BiomeGenerationSettings> scopedSettings(List<Holder<Biome>> biomes,
                                                                        Map<String, Holder<Biome>> derivatives,
                                                                        NativeImportedFeatureControl control) {
-        if (!control.hasBiomeFeatureRules()) {
+        if (!control.narrowsBiomes()) {
             return Map.of();
         }
         Map<String, BiomeGenerationSettings> scoped = new HashMap<>(biomes.size());
@@ -288,8 +305,8 @@ public final class NativeImportedFeatureStage<D> {
 
 
     /**
-     * Runs the vanilla placed-feature pass for one chunk on the calling worldgen thread. A no-op while the
-     * control is disabled or the table degraded.
+     * Runs the vanilla placed-feature pass for one chunk on the calling worldgen thread. A no-op
+     * without a table.
      */
     public void run(WorldGenLevel level, ChunkAccess chunk, ChunkGenerator owner) {
         RuntimeFeatureState<D> state = currentState();
@@ -329,7 +346,7 @@ public final class NativeImportedFeatureStage<D> {
         IllegalStateException placementFailure = null;
         try {
             for (int stepIndex = 0; stepIndex < steps.size(); stepIndex++) {
-                if (!table.control().shouldGenerateStepOrdinal(stepIndex) || !placement.runsStep().test(stepIndex)) {
+                if (!table.placed().places(stepIndex) || !placement.runsStep().test(stepIndex)) {
                     continue;
                 }
                 placeStep(placementLevel, table, steps.get(stepIndex), featureRegistry, chunkBiomes, owner,
@@ -377,17 +394,14 @@ public final class NativeImportedFeatureStage<D> {
             return;
         }
         // Sorted global indices: identical ordering to vanilla, and each feature's seed comes from its own
-        // global index, so denying one feature never shifts another.
+        // global index, so denying one feature by its key never shifts another.
         int[] featureIndices = stepFeatures.toIntArray();
         Arrays.sort(featureIndices);
         for (int globalIndex : featureIndices) {
-            PlacedFeature feature = stepData.features().get(globalIndex);
-            if (table.filtered()) {
-                Identifier featureId = featureRegistry.getKey(feature);
-                if (featureId != null && !table.control().shouldGenerate(featureId.toString())) {
-                    continue;
-                }
+            if (!table.placed().places(stepIndex, globalIndex)) {
+                continue;
             }
+            PlacedFeature feature = stepData.features().get(globalIndex);
             random.setFeatureSeed(decorationSeed, globalIndex, stepIndex);
             level.setCurrentlyGenerating(() -> describeFeature(featureRegistry, feature));
             try {
@@ -471,12 +485,12 @@ public final class NativeImportedFeatureStage<D> {
         return identifier == null ? null : identifier.toString().toLowerCase(Locale.ROOT);
     }
 
-    private record FeatureTable(NativeImportedFeatureControl control,
+    private record FeatureTable(NativeFeatureSelection placed,
                                 List<Holder<Biome>> biomes, Set<Holder<Biome>> biomeSet,
                                 Map<String, Holder<Biome>> byKey,
                                 List<FeatureSorter.StepFeatureData> steps,
                                 Map<String, Holder<Biome>> derivatives,
-                                Map<String, BiomeGenerationSettings> scoped, boolean filtered) {
+                                Map<String, BiomeGenerationSettings> scoped) {
     }
 
     private record RuntimeFeatureState<D>(D dimension, FeatureTable featureTable) {

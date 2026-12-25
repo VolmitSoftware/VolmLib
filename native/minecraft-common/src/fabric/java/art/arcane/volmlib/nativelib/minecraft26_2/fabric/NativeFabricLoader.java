@@ -23,6 +23,7 @@ import art.arcane.volmlib.nativelib.minecraft26_2.modded.ModdedServerAccess;
 import art.arcane.volmlib.nativelib.minecraft26_2.modded.ModdedServerLevels;
 import art.arcane.volmlib.nativelib.terrain.NativeWorld;
 
+import art.arcane.volmlib.nativelib.minecraft26_2.modded.NativeModFile;
 import art.arcane.volmlib.nativelib.minecraft26_2.modded.NativeModMetadata;
 import art.arcane.volmlib.nativelib.minecraft26_2.modded.NativeModdedLoader;
 import art.arcane.volmlib.nativelib.modded.NativeLoaderOptions;
@@ -35,6 +36,7 @@ import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
 import net.fabricmc.fabric.api.permission.v1.PermissionContextOwner;
 import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.loader.api.ModContainer;
+import net.fabricmc.loader.api.metadata.ModOrigin;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
@@ -99,6 +101,20 @@ public final class NativeFabricLoader implements NativeModdedLoader {
                     container.getMetadata().getVersion().getFriendlyString()));
         }
         return List.copyOf(mods);
+    }
+
+    @Override
+    public List<NativeModFile> modFiles() {
+        List<NativeModFile> files = new ArrayList<>();
+        for (ModContainer container : FabricLoader.getInstance().getAllMods()) {
+            if (container.getOrigin().getKind() != ModOrigin.Kind.PATH || container.getMetadata().getType().equals("builtin")
+                    || container.getMetadata().getId().equals("fabricloader")) {
+                continue;
+            }
+            files.add(new NativeModFile(new NativeModMetadata(container.getMetadata().getId(), container.getMetadata().getName(),
+                    container.getMetadata().getVersion().getFriendlyString()), container.getOrigin().getPaths()));
+        }
+        return List.copyOf(files);
     }
 
     @Override
@@ -193,6 +209,11 @@ public final class NativeFabricLoader implements NativeModdedLoader {
                 new BiomeSpecialEffects(effects.waterColor(), effects.foliageColorOverride(),
                         effects.dryFoliageColorOverride(), effects.grassColorOverride(), effects.grassColorModifier()),
                 new BiomeGenerationSettings(generation.carvers, generation.features())));
+    }
+
+    @Override
+    public String modOf(Class<?> type) {
+        return NativeFabricMods.of(type);
     }
 
     @Override

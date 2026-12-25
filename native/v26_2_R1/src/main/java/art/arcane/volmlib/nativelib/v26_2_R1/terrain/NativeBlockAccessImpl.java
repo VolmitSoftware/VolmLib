@@ -70,6 +70,7 @@ import org.jetbrains.annotations.Contract;
 
 public class NativeBlockAccessImpl extends NativeChunkAccessImpl implements NativeBlockAccess {
     private static final Logger LOG = Logger.getLogger("VolmLib-Native");
+    private static final String TILE_TEXT = "nbt";
 
     private final GroundSurvival groundSurvival = new GroundSurvival();
     private volatile RegistryAccess registryAccess;
@@ -110,7 +111,6 @@ public class NativeBlockAccessImpl extends NativeChunkAccessImpl implements Nati
     }
 
     @Override
-    @SuppressWarnings("unchecked")
     public KMap<String, Object> serializeTile(Location location) {
         BlockEntity e = ((CraftWorld) location.getWorld()).getHandle().getBlockEntity(new BlockPos(location.getBlockX(), location.getBlockY(), location.getBlockZ()));
 
@@ -118,8 +118,26 @@ public class NativeBlockAccessImpl extends NativeChunkAccessImpl implements Nati
             return null;
         }
 
-        net.minecraft.nbt.CompoundTag tag = e.saveWithoutMetadata(registry());
-        return (KMap<String, Object>) convertFromTag(tag, 0, 64);
+        return tileProperties(e.saveWithoutMetadata(registry()));
+    }
+
+    /** The members of the tag, and the whole tag as text. Only the text tells a number array from a list. */
+    @SuppressWarnings("unchecked")
+    KMap<String, Object> tileProperties(net.minecraft.nbt.CompoundTag tag) {
+        KMap<String, Object> properties = (KMap<String, Object>) convertFromTag(tag, 0, 64);
+        properties.putIfAbsent(TILE_TEXT, tag.toString());
+        return properties;
+    }
+
+    net.minecraft.nbt.CompoundTag tileTag(KMap<String, Object> properties) {
+        if (properties.get(TILE_TEXT) instanceof String text) {
+            try {
+                return TagParser.parseCompoundFully(text);
+            } catch (CommandSyntaxException unreadable) {
+                LOG.warning("[NMS] Unreadable tile text, using its members: " + unreadable.getMessage());
+            }
+        }
+        return (net.minecraft.nbt.CompoundTag) convertToTag(properties, 0, 64);
     }
 
     @Contract(value = "null, _, _ -> null", pure = true)
@@ -320,11 +338,7 @@ public class NativeBlockAccessImpl extends NativeChunkAccessImpl implements Nati
             return;
         }
 
-        Tag converted = convertToTag(map, 0, 64);
-        if (!(converted instanceof net.minecraft.nbt.CompoundTag tag)) {
-            return;
-        }
-
+        net.minecraft.nbt.CompoundTag tag = tileTag(map);
         ServerLevel level = ((CraftWorld) pos.getWorld()).getHandle();
         BlockPos blockPos = new BlockPos(pos.getBlockX(), pos.getBlockY(), pos.getBlockZ());
         if (scheduler.owns(pos)) {

@@ -487,8 +487,8 @@ public class NativeChunkGenerator<C, D, P extends StructureStartPlan, O extends 
                 importedFeatures.prepare(generatoraccessseed);
                 addVanillaDecorations(generatoraccessseed, ichunkaccess, structuremanager);
                 // Vanilla's placed-feature pass, on THIS thread. The delegate is still called with
-                // addVanillaDecorations=false below, so the vanilla half never runs twice. Inert unless the
-                // dimension set importedFeatures.enabled.
+                // addVanillaDecorations=false below, so the vanilla half never runs twice. Inert when
+                // the biomes of the dimension declare no feature that importedFeatures lets through.
                 importedFeatures.run(generatoraccessseed, ichunkaccess, this);
                 decorateDelegate(delegate, generatoraccessseed, ichunkaccess, structuremanager);
             }
@@ -507,10 +507,10 @@ public class NativeChunkGenerator<C, D, P extends StructureStartPlan, O extends 
     }
 
     /**
-     * Iris custom biomes carry no features in their datapack JSON by design; when importedFeatures is on they
+     * Iris custom biomes carry no features in their datapack JSON by design; with a feature table they
      * inherit the generation settings of the vanilla biome their Iris biome derives from. This is the gate
-     * {@code BiomeFilter} consults, so it has to agree with the feature pass. With the control off this is
-     * exactly the inherited behaviour.
+     * {@code BiomeFilter} consults, so it has to agree with the feature pass. Without a feature
+     * table this is exactly the inherited behaviour.
      */
     @Override
     public BiomeGenerationSettings getBiomeGenerationSettings(Holder<Biome> holder) {

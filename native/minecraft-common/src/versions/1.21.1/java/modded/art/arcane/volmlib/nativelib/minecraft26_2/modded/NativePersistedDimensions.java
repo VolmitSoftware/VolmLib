@@ -17,6 +17,11 @@ public final class NativePersistedDimensions {
         saved = Map.copyOf(dimensions.dimensions());
     }
 
+    /** The dimensions as the world had them when it was loaded, before the datapacks replaced any. */
+    public static Map<ResourceKey<LevelStem>, LevelStem> saved() {
+        return saved;
+    }
+
     public static WorldDimensions persisted(WorldDimensions live) {
         Map<ResourceKey<LevelStem>, LevelStem> savedStems = saved;
         Map<ResourceKey<LevelStem>, LevelStem> restored = null;

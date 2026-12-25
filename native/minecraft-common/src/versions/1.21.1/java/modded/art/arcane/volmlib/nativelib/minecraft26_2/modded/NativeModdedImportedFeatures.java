@@ -48,6 +48,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -60,6 +61,7 @@ import art.arcane.volmlib.nativelib.terrain.NativeBlockChangeSet;
 import art.arcane.volmlib.nativelib.terrain.NativeBlockChangeSnapshot;
 import net.minecraft.world.level.block.Block;
 import art.arcane.volmlib.nativelib.terrain.feature.NativeFeatureTable;
+import art.arcane.volmlib.nativelib.terrain.feature.NativeFeatureSelection;
 import art.arcane.volmlib.nativelib.terrain.feature.NativeImportedFeatureControl;
 import art.arcane.volmlib.nativelib.terrain.feature.NativeImportedFeaturePolicy;
 import net.minecraft.world.level.chunk.ChunkGenerator;
@@ -123,12 +125,14 @@ public final class NativeModdedImportedFeatures {
             }
             policy.error("importedFeatures is off for " + policy.dimensionKey()
                     + ": the registered placed features cannot be ordered. " + message
-                    + ". Remove or reorder the conflicting content, or leave importedFeatures.enabled false.", error);
+                    + ". Deny one of them in one of the biomes with importedFeatures.biomeRules.", error);
             return null;
         }
-        boolean filtered = control.hasFeatureFilter();
-        return new FeatureTable(generation, policy, control, List.copyOf(biomes), Set.copyOf(biomes),
-                Map.copyOf(byKey), steps, Map.copyOf(derivatives), Map.copyOf(scoped), filtered);
+        NativeFeatureSelection placed = NativeFeatureSelection.of(control,
+                steps.stream().map(FeatureSorter.StepFeatureData::features).toList(),
+                featureKeys(biomes, derivatives, scoped)::get);
+        return new FeatureTable(generation, policy, placed, List.copyOf(biomes), Set.copyOf(biomes),
+                Map.copyOf(byKey), steps, Map.copyOf(derivatives), Map.copyOf(scoped));
     }
 
     /**
@@ -171,10 +175,24 @@ public final class NativeModdedImportedFeatures {
                 : mapped.value().getGenerationSettings();
     }
 
+    private static Map<PlacedFeature, String> featureKeys(List<Holder<Biome>> biomes, Map<String, Holder<Biome>> derivatives,
+                                                          Map<String, BiomeGenerationSettings> scoped) {
+        Map<PlacedFeature, String> keys = new IdentityHashMap<>();
+        for (Holder<Biome> biome : biomes) {
+            for (HolderSet<PlacedFeature> step : settingsFor(biome, derivatives, scoped).features()) {
+                for (Holder<PlacedFeature> feature : step) {
+                    feature.unwrapKey().ifPresent((ResourceKey<PlacedFeature> key) ->
+                            keys.put(feature.value(), key.location().toString()));
+                }
+            }
+        }
+        return keys;
+    }
+
     private static Map<String, BiomeGenerationSettings> scopedSettings(List<Holder<Biome>> biomes,
                                                                        Map<String, Holder<Biome>> derivatives,
                                                                        NativeImportedFeatureControl control) {
-        if (!control.hasBiomeFeatureRules()) {
+        if (!control.narrowsBiomes()) {
             return Map.of();
         }
         Map<String, BiomeGenerationSettings> scoped = new HashMap<>(biomes.size());
@@ -219,10 +237,7 @@ public final class NativeModdedImportedFeatures {
     }
 
 
-    /**
-     * Runs the vanilla placed-feature pass for one chunk, on the calling worldgen thread. A no-op while the
-     * control is disabled or the table degraded.
-     */
+    /** Runs the vanilla placed-feature pass for one chunk, on the calling worldgen thread. */
     public void run(WorldGenLevel level, ChunkAccess chunk, ChunkGenerator owner, NativeFeatureTable nativeTable) {
         FeatureTable table = (FeatureTable) nativeTable;
         ChunkPos centerPos = chunk.getPos();
@@ -258,7 +273,7 @@ public final class NativeModdedImportedFeatures {
         IllegalStateException placementFailure = null;
         try {
             for (int stepIndex = 0; stepIndex < steps.size(); stepIndex++) {
-                if (!table.control().shouldGenerateStepOrdinal(stepIndex) || !placement.runsStep().test(stepIndex)) {
+                if (!table.placed().places(stepIndex) || !placement.runsStep().test(stepIndex)) {
                     continue;
                 }
                 placeStep(placementLevel, table, steps.get(stepIndex), featureRegistry, chunkBiomes, owner,
@@ -315,17 +330,14 @@ public final class NativeModdedImportedFeatures {
             return;
         }
         // Sorted global indices: identical ordering to vanilla, and each feature's seed comes from its own
-        // global index, so denying one feature never shifts another.
+        // global index, so denying one feature by its key never shifts another.
         int[] featureIndices = stepFeatures.toIntArray();
         Arrays.sort(featureIndices);
         for (int globalIndex : featureIndices) {
-            PlacedFeature feature = stepData.features().get(globalIndex);
-            if (table.filtered()) {
-                ResourceLocation featureId = featureRegistry.getKey(feature);
-                if (featureId != null && !table.control().shouldGenerate(featureId.toString())) {
-                    continue;
-                }
+            if (!table.placed().places(stepIndex, globalIndex)) {
+                continue;
             }
+            PlacedFeature feature = stepData.features().get(globalIndex);
             random.setFeatureSeed(decorationSeed, globalIndex, stepIndex);
             level.setCurrentlyGenerating(() -> describeFeature(featureRegistry, feature));
             try {
@@ -404,12 +416,12 @@ public final class NativeModdedImportedFeatures {
         return identifier == null ? null : identifier.toString().toLowerCase(Locale.ROOT);
     }
 
-    private record FeatureTable(long generation, NativeImportedFeaturePolicy<?> policy, NativeImportedFeatureControl control,
+    private record FeatureTable(long generation, NativeImportedFeaturePolicy<?> policy, NativeFeatureSelection placed,
                                 List<Holder<Biome>> biomes, Set<Holder<Biome>> biomeSet,
                                 Map<String, Holder<Biome>> byKey,
                                 List<FeatureSorter.StepFeatureData> steps,
                                 Map<String, Holder<Biome>> derivatives,
-                                Map<String, BiomeGenerationSettings> scoped, boolean filtered) implements NativeFeatureTable {
+                                Map<String, BiomeGenerationSettings> scoped) implements NativeFeatureTable {
         @Override
         public int biomeCount() {
             return biomes.size();
@@ -423,6 +435,11 @@ public final class NativeModdedImportedFeatures {
         @Override
         public int derivativeCount() {
             return derivatives.size();
+        }
+
+        @Override
+        public int featureCount() {
+            return placed.size();
         }
     }
 
