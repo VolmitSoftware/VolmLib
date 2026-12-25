@@ -93,6 +93,24 @@ public class MantleTargetedSaveTest {
     }
 
     @Test
+    public void aDiscardedMantleWritesNothingAndIsClosed() throws Exception {
+        try (TestRuntime runtime = new TestRuntime(temporaryFolder.newFolder("discarded"))) {
+            runtime.mantle.getChunk(0, 0).flag(MantleFlag.REAL, true);
+            runtime.mantle.getChunk(40, 0).flag(MantleFlag.REAL, true);
+
+            runtime.mantle.discard();
+
+            assertTrue(runtime.mantle.isClosed());
+            assertEquals(Set.of(), runtime.regionIo.successfulWrites);
+            assertEquals(0, runtime.mantle.getLoadedRegionCount());
+            assertThrows(MantleClosedException.class, () -> runtime.mantle.getChunk(0, 0));
+            runtime.mantle.discard();
+            runtime.mantle.close();
+            assertEquals(Set.of(), runtime.regionIo.successfulWrites);
+        }
+    }
+
+    @Test
     public void residentLookupsFollowLoadsAndUnloadsAcrossSharedSlots() throws Exception {
         try (TestRuntime runtime = new TestRuntime(temporaryFolder.newFolder("resident-lookups"))) {
             int[][] regions = {{0, 0}, {32, 0}, {0, -32}, {1, 1}, {-1, 5}};

@@ -120,6 +120,10 @@ public abstract class Mantle<P extends TectonicPlate<C>, C extends MantleChunk<?
 
     public void clear() {
         loadedRegions.values().forEach(TectonicPlate::clear);
+        forgetRegions();
+    }
+
+    private void forgetRegions() {
         loadedRegions.clear();
         for (int slot = 0; slot < residents.length(); slot++) {
             residents.set(slot, null);
@@ -466,14 +470,8 @@ public abstract class Mantle<P extends TectonicPlate<C>, C extends MantleChunk<?
         return closed.get();
     }
 
-    public synchronized void close() {
-        onDebug("Closing The Mantle " + dataFolder.getAbsolutePath());
-        if (closed.getAndSet(true)) {
-            return;
-        }
-
-        unloadSemaphore().acquireUninterruptibly(lockSize);
-        try {
+    public void close() {
+        close(() -> {
             // Per-plate locked flush evicts with identity checks; no bulk loadedRegions.clear()
             // here — that silently threw away any plate a concurrent access resurrected
             // mid-flush, losing everything written into it.
@@ -482,6 +480,25 @@ public abstract class Mantle<P extends TectonicPlate<C>, C extends MantleChunk<?
             unavailableRegions.clear();
             lastUse.clear();
             toUnload.clear();
+        });
+    }
+
+    /**
+     * Closes without writing what is loaded, for storage that is deleted next. Nothing may use the mantle any more.
+     */
+    public void discard() {
+        close(this::forgetRegions);
+    }
+
+    private synchronized void close(Runnable regions) {
+        onDebug("Closing The Mantle " + dataFolder.getAbsolutePath());
+        if (closed.getAndSet(true)) {
+            return;
+        }
+
+        unloadSemaphore().acquireUninterruptibly(lockSize);
+        try {
+            regions.run();
             regionIO.close();
         } catch (Exception e) {
             closed.set(false);

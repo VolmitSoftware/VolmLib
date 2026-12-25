@@ -4,6 +4,8 @@ import com.github.benmanes.caffeine.cache.CacheLoader;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.benmanes.caffeine.cache.LoadingCache;
 
+import java.util.Map;
+
 public class KCacheBase<K, V> {
     private final long max;
     private final boolean fastDump;
@@ -49,6 +51,11 @@ public class KCacheBase<K, V> {
 
     public V get(K k) {
         return cache.get(k);
+    }
+
+    /** What is loaded now. Removing an entry unloads it. */
+    public Map<K, V> asMap() {
+        return cache.asMap();
     }
 
     public long getSize() {
