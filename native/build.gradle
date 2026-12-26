@@ -39,11 +39,14 @@ subprojects {
         SourceDirectorySet land = objects.sourceDirectorySet('land', 'datapack land')
         land.srcDir(new File(minecraftSources, 'land/java'))
         land.exclude { FileTreeElement source -> !source.directory && new File(ownSources, source.path).isFile() }
-        SourceDirectorySet ownLand = objects.sourceDirectorySet('ownLand', 'datapack land of this version')
-        ownLand.srcDir(ownSources)
-        ownLand.include('art/arcane/volmlib/nativelib/minecraft26_2/land/**')
         sourceSets.main.java.source(land)
-        sourceSets.main.java.source(ownLand)
+        // 26.2 takes all of its own folder further down.
+        if (project.name != 'v26_2_R1') {
+            SourceDirectorySet ownLand = objects.sourceDirectorySet('ownLand', 'datapack land of this version')
+            ownLand.srcDir(ownSources)
+            ownLand.include('art/arcane/volmlib/nativelib/minecraft26_2/land/**')
+            sourceSets.main.java.source(ownLand)
+        }
         sourceSets.test.java.srcDir(new File(minecraftSources, 'landTest/java'))
         String landVersions = [v26_2_R1: '26.1.2,26.2', v26_3_R1: '26.3', v26_4_R1: '26.4,26.4.1'][project.name]
         tasks.withType(Test).configureEach {
