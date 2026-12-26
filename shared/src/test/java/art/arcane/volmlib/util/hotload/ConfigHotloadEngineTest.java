@@ -9,6 +9,7 @@ import java.io.File;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.attribute.FileTime;
 import java.util.ArrayList;
@@ -25,6 +26,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.LongSupplier;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -430,11 +432,12 @@ public class ConfigHotloadEngineTest {
     }
 
     @Test(timeout = 8_000L)
-    public void contentReconciliationDetectsSameMetadataEdit() throws Exception {
+    public void sameSizeEditWithARestoredOldTimeIsFound() throws Exception {
+        Assume.assumeTrue(FileSystems.getDefault().supportedFileAttributeViews().contains("unix"));
         File directory = temporaryFolder.newFolder("same-metadata-managed");
         File file = new File(directory, "feature.toml");
         Files.writeString(file.toPath(), "value = 1\n", StandardCharsets.UTF_8);
-        FileTime originalModified = Files.getLastModifiedTime(file.toPath());
+        FileTime originalModified = age(file, 1L);
         ConfigHotloadEngine engine = new ConfigHotloadEngine(
                 watched -> watched != null && watched.getName().endsWith(".toml"),
                 () -> knownConfigFiles(directory),
@@ -458,21 +461,130 @@ public class ConfigHotloadEngineTest {
     }
 
     @Test(timeout = 8_000L)
-    public void contentReconciliationSlicesAndFindsALateSilentEditWithoutWatchers() throws Exception {
-        File directory = temporaryFolder.newFolder("sliced-reconciliation-managed");
-        List<File> files = new ArrayList<>();
-        for (int i = 0; i < 96; i++) {
-            File file = new File(directory, String.format("feature-%03d.toml", i));
-            Files.writeString(file.toPath(), "value = " + i + "\n", StandardCharsets.UTF_8);
-            files.add(file);
-        }
+    public void idleChecksReadNoFileContents() throws Exception {
+        File directory = temporaryFolder.newFolder("idle-contents-managed");
+        writeAgedFiles(directory, 96);
         AtomicInteger readerCalls = new AtomicInteger();
+        AtomicInteger supplierCalls = new AtomicInteger();
+        ConfigHotloadEngine engine = countingEngine(directory, readerCalls, supplierCalls, clock::get);
+
+        try {
+            engine.configure(100L, 100L, List.of(), List.of(directory));
+            readerCalls.set(0);
+            supplierCalls.set(0);
+
+            for (int poll = 0; poll < 50; poll++) {
+                assertTrue(engine.pollTouchedFiles().isEmpty());
+                advanceVirtualClock();
+            }
+
+            assertTrue(supplierCalls.get() >= 40);
+            assertEquals(0, readerCalls.get());
+        } finally {
+            engine.clear();
+        }
+    }
+
+    @Test(timeout = 8_000L)
+    public void checkStopsAtItsTimeBudgetAndFindsALateSilentEdit() throws Exception {
+        File directory = temporaryFolder.newFolder("sliced-check-managed");
+        List<File> files = writeAgedFiles(directory, 96);
+        AtomicInteger readerCalls = new AtomicInteger();
+        AtomicInteger supplierCalls = new AtomicInteger();
+        ConfigHotloadEngine engine = countingEngine(directory, readerCalls, supplierCalls,
+                () -> clock.addAndGet(TimeUnit.MILLISECONDS.toNanos(1L)));
+
+        try {
+            engine.configure(100L, 100L, List.of(), List.of());
+            assertFalse(engine.isDirectoryEventWatchActive());
+            readerCalls.set(0);
+            supplierCalls.set(0);
+
+            for (int poll = 0; poll < 6; poll++) {
+                assertTrue(engine.pollTouchedFiles().isEmpty());
+            }
+            assertEquals(1, supplierCalls.get());
+
+            File changedFile = files.get(files.size() - 1);
+            Files.writeString(changedFile.toPath(), "value = 1096\n", StandardCharsets.UTF_8);
+            age(changedFile, 2L);
+
+            assertTrue(awaitTouchedFile(engine, changedFile).contains(changedFile));
+            assertTrue(readerCalls.get() <= 4);
+        } finally {
+            engine.clear();
+        }
+    }
+
+    @Test(timeout = 8_000L)
+    public void writeHiddenByACoarseFileTimeIsFound() throws Exception {
+        File directory = temporaryFolder.newFolder("coarse-time-managed");
+        File recent = new File(directory, "recent.toml");
+        File settled = new File(directory, "settled.toml");
+        Files.writeString(recent.toPath(), "value = 1\n", StandardCharsets.UTF_8);
+        Files.writeString(settled.toPath(), "value = 1\n", StandardCharsets.UTF_8);
+        age(settled, 1L);
+        AtomicReference<String> content = new AtomicReference<>("value = 1");
         ConfigHotloadEngine engine = new ConfigHotloadEngine(
                 watched -> watched != null && watched.getName().endsWith(".toml"),
-                () -> files,
-                file -> {
-                    readerCalls.incrementAndGet();
-                    return readFile(file);
+                () -> knownConfigFiles(directory),
+                ignored -> content.get(),
+                this::normalize,
+                200L,
+                100L,
+                clock::get
+        );
+
+        try {
+            engine.configure(100L, 100L, List.of(), List.of());
+            content.set("value = 2");
+
+            assertEquals(Set.of(recent), awaitTouchedFile(engine, recent));
+        } finally {
+            engine.clear();
+        }
+    }
+
+    @Test(timeout = 8_000L)
+    public void newlyWatchedDirectoryComparesContentsOnce() throws Exception {
+        File directory = temporaryFolder.newFolder("compared-managed");
+        File late = new File(temporaryFolder.getRoot(), "late-managed");
+        writeAgedFiles(directory, 12);
+        AtomicInteger readerCalls = new AtomicInteger();
+        ConfigHotloadEngine engine = countingEngine(directory, readerCalls, new AtomicInteger(), clock::get);
+
+        try {
+            engine.configure(100L, 100L, List.of(), List.of(directory, late));
+            Assume.assumeTrue(engine.isDirectoryEventWatchActive());
+            readerCalls.set(0);
+            assertTrue(late.mkdir());
+
+            for (int poll = 0; poll < 50; poll++) {
+                assertTrue(engine.pollTouchedFiles().isEmpty());
+                advanceVirtualClock();
+            }
+
+            assertEquals(12, readerCalls.get());
+        } finally {
+            engine.clear();
+        }
+    }
+
+    @Test(timeout = 8_000L)
+    public void fileThatCannotBeReadIsTriedAgainWithoutAnotherSave() throws Exception {
+        File directory = temporaryFolder.newFolder("locked-managed");
+        File file = new File(directory, "feature.toml");
+        Files.writeString(file.toPath(), "value = 1\n", StandardCharsets.UTF_8);
+        age(file, 2L);
+        AtomicBoolean locked = new AtomicBoolean();
+        ConfigHotloadEngine engine = new ConfigHotloadEngine(
+                watched -> watched != null && watched.getName().endsWith(".toml"),
+                () -> knownConfigFiles(directory),
+                watched -> {
+                    if (locked.get()) {
+                        throw new UncheckedIOException(new IOException("locked"));
+                    }
+                    return readFile(watched);
                 },
                 this::normalize,
                 200L,
@@ -482,28 +594,38 @@ public class ConfigHotloadEngineTest {
 
         try {
             engine.configure(100L, 100L, List.of(), List.of());
-            assertFalse(engine.isDirectoryEventWatchActive());
-            readerCalls.set(0);
-            File changedFile = files.get(files.size() - 1);
-            FileTime originalModified = Files.getLastModifiedTime(changedFile.toPath());
-            Files.writeString(changedFile.toPath(), "value = 96\n", StandardCharsets.UTF_8);
-            Files.setLastModifiedTime(changedFile.toPath(), originalModified);
+            locked.set(true);
+            Files.writeString(file.toPath(), "value = 22\n", StandardCharsets.UTF_8);
+            age(file, 1L);
+            ConfigHotloadEngine.StableContentSnapshot failed = awaitTouchedSnapshot(engine, file);
+            assertEquals("java.io.IOException: locked", failed.failure());
+            assertFalse(engine.processSnapshotChange(failed, ignored -> true, null));
+            assertNoFurtherSnapshots(engine);
 
-            assertTrue(engine.pollTouchedFiles().isEmpty());
-            int firstSliceReads = readerCalls.get();
-            assertTrue(firstSliceReads > 0);
-            assertTrue(firstSliceReads <= ConfigHotloadEngine.RECONCILIATION_FILE_BUDGET);
+            locked.set(false);
+            assertEquals("value = 22", awaitTouchedSnapshot(engine, file).normalizedContent());
+        } finally {
+            engine.clear();
+        }
+    }
 
-            Set<File> touched = Set.of();
-            int polls = 1;
-            while (!touched.contains(changedFile) && polls < 12) {
-                touched = engine.pollTouchedFiles();
-                polls++;
-            }
+    @Test(timeout = 8_000L)
+    public void snapshotNobodyProcessedIsOfferedAgain() throws Exception {
+        File directory = temporaryFolder.newFolder("dropped-managed");
+        File file = new File(directory, "feature.toml");
+        Files.writeString(file.toPath(), "value = 1\n", StandardCharsets.UTF_8);
+        age(file, 2L);
+        ConfigHotloadEngine engine = countingEngine(directory, new AtomicInteger(), new AtomicInteger(), clock::get);
 
-            assertTrue(touched.contains(changedFile));
-            assertTrue(readerCalls.get() > ConfigHotloadEngine.RECONCILIATION_FILE_BUDGET);
-            assertTrue(polls > 2);
+        try {
+            engine.configure(100L, 100L, List.of(), List.of());
+            Files.writeString(file.toPath(), "value = 22\n", StandardCharsets.UTF_8);
+            age(file, 1L);
+            awaitTouchedSnapshot(engine, file);
+
+            ConfigHotloadEngine.StableContentSnapshot again = awaitTouchedSnapshot(engine, file);
+            assertTrue(engine.processSnapshotChange(again, ignored -> true, null));
+            assertNoFurtherSnapshots(engine);
         } finally {
             engine.clear();
         }
@@ -651,6 +773,7 @@ public class ConfigHotloadEngineTest {
         try {
             engine.configure(100L, 250L, List.of(rejected, sibling), List.of());
             Files.writeString(rejected.toPath(), "value = 2\n", StandardCharsets.UTF_8);
+            age(rejected, 1L);
             ConfigHotloadEngine.StableContentSnapshot first = awaitTouchedSnapshot(engine, rejected);
             assertFalse(engine.processSnapshotChange(first, ignored -> false, null));
             assertNoFurtherSnapshots(engine);
@@ -904,7 +1027,7 @@ public class ConfigHotloadEngineTest {
             ConfigHotloadEngine.StableContentSnapshot first = awaitTouchedSnapshot(engine, file);
             assertTrue(engine.processSnapshotChange(first, ignored -> true, null));
             Files.writeString(file.toPath(), "value = 3\n", StandardCharsets.UTF_8);
-            for (int poll = 0; poll < 30; poll++) {
+            for (int poll = 0; poll < 60; poll++) {
                 assertTrue(engine.pollTouchedSnapshots().isEmpty());
             }
             engine.updateTiming(500L, 100L);
@@ -1006,6 +1129,42 @@ public class ConfigHotloadEngineTest {
                 ConfigHotloadEngine.DEFAULT_SIGNATURE_SCAN_WINDOW_MS,
                 clock::get
         );
+    }
+
+    private ConfigHotloadEngine countingEngine(File directory, AtomicInteger readerCalls, AtomicInteger supplierCalls,
+                                               LongSupplier engineClock) {
+        return new ConfigHotloadEngine(
+                file -> file != null && file.getName().endsWith(".toml"),
+                () -> {
+                    supplierCalls.incrementAndGet();
+                    return knownConfigFiles(directory);
+                },
+                file -> {
+                    readerCalls.incrementAndGet();
+                    return readFile(file);
+                },
+                this::normalize,
+                200L,
+                100L,
+                engineClock
+        );
+    }
+
+    private List<File> writeAgedFiles(File directory, int count) throws IOException {
+        List<File> files = new ArrayList<>();
+        for (int i = 0; i < count; i++) {
+            File file = new File(directory, String.format("feature-%03d.toml", i));
+            Files.writeString(file.toPath(), "value = " + i + "\n", StandardCharsets.UTF_8);
+            age(file, 1L);
+            files.add(file);
+        }
+        return files;
+    }
+
+    private FileTime age(File file, long hours) throws IOException {
+        FileTime time = FileTime.fromMillis(System.currentTimeMillis() - TimeUnit.HOURS.toMillis(hours));
+        Files.setLastModifiedTime(file.toPath(), time);
+        return Files.getLastModifiedTime(file.toPath());
     }
 
     private Collection<File> knownConfigFiles(File directory) {

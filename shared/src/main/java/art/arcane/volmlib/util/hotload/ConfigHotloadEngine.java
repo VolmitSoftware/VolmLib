@@ -19,13 +19,11 @@ import java.lang.reflect.Type;
 import java.math.BigDecimal;
 import java.nio.file.ClosedWatchServiceException;
 import java.nio.file.FileSystems;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardWatchEventKinds;
 import java.nio.file.WatchEvent;
 import java.nio.file.WatchKey;
 import java.nio.file.WatchService;
-import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -50,14 +48,15 @@ import java.util.function.UnaryOperator;
 public class ConfigHotloadEngine {
     public static final String MISSING = "<missing>";
     public static final String REMOVED = "<removed>";
-    public static final long DEFAULT_FULL_WATCH_SCAN_WINDOW_MS = 5_000L;
-    public static final long DEFAULT_SIGNATURE_SCAN_WINDOW_MS = 2_500L;
+    /** Walking whole folder trees costs far more than checking the known files, so it is only a safety net. */
+    public static final long DEFAULT_FULL_WATCH_SCAN_WINDOW_MS = 60_000L;
+    public static final long DEFAULT_SIGNATURE_SCAN_WINDOW_MS = 5_000L;
     public static final long DEFAULT_HOTLOAD_COOLDOWN_MS = 3_000L;
     /** Language files are watched too, so the largest file read matches the language file limit. */
-    private static final long MAX_RECONCILIATION_FILE_BYTES = LanguageDirectory.MAXIMUM_BYTES;
-    private static final long RECONCILIATION_BYTE_BUDGET = 8L * 1024L * 1024L;
+    private static final long MAX_CONFIG_FILE_BYTES = LanguageDirectory.MAXIMUM_BYTES;
     private static final long RECONCILIATION_TIME_BUDGET_NANOS = TimeUnit.MILLISECONDS.toNanos(10L);
-    static final int RECONCILIATION_FILE_BUDGET = 32;
+    /** Matches no real signature, so the next check offers the file again. */
+    private static final String UNRESOLVED = "unresolved";
 
     private final Predicate<File> managedConfigFilePredicate;
     private final Supplier<? extends Collection<File>> knownFilesSupplier;
@@ -92,6 +91,10 @@ public class ConfigHotloadEngine {
     private int signatureScanCountdown = 0;
     private boolean suppressDirectoryEventDelivery;
     private boolean signatureReconciliationInProgress;
+    private boolean contentCheckRequired;
+    private boolean comparingAllContents;
+    private long reconciliationStartedMillis;
+    private long previousReconciliationStartedMillis;
     private long hotloadCooldownNanos = TimeUnit.MILLISECONDS.toNanos(DEFAULT_HOTLOAD_COOLDOWN_MS);
     private long lastTouchedEmissionNanos;
     private boolean emittedTouchedFiles;
@@ -215,9 +218,9 @@ public class ConfigHotloadEngine {
 
         StableContentSnapshot snapshot;
         synchronized (watcherStateLock) {
+            String appliedSignature = signature(file);
             String failure = oversizeFailure(file);
             String now = failure == null ? normalize(fileReader.apply(file)) : null;
-            String appliedSignature = signature(file);
             snapshot = new StableContentSnapshot(file, appliedSignature, now, failure, selfWriteRevision(file));
         }
         return processSnapshotChange(snapshot, ignored -> applyChange.apply(file), onApplied);
@@ -296,6 +299,9 @@ public class ConfigHotloadEngine {
             }
             if (applied) {
                 updateKnownSnapshot(file, snapshot.signature(), now);
+                for (String rejected : rejectedApplies.keySet()) {
+                    knownSignatures.put(rejected, UNRESOLVED);
+                }
                 rejectedApplies.clear();
             } else {
                 recordRejectedSnapshot(path, snapshot);
@@ -344,6 +350,8 @@ public class ConfigHotloadEngine {
         previouslyKnown.addAll(handledNullContentSignatures.keySet());
         retainWatcherState(knownFiles.keySet());
         resetSignatureReconciliation();
+        reconciliationStartedMillis = System.currentTimeMillis();
+        contentCheckRequired = false;
         updateTimingLocked(pollIntervalMs, hotloadCooldownMs);
 
         if (watchedFiles != null) {
@@ -433,7 +441,8 @@ public class ConfigHotloadEngine {
             touched.addAll(watcher.getDeleted());
         }
 
-        if (reconciliationRequired || shouldRunSignatureScan()) {
+        contentCheckRequired |= reconciliationRequired;
+        if (contentCheckRequired || shouldRunSignatureScan()) {
             startSignatureReconciliation();
         }
         if (signatureReconciliationInProgress) {
@@ -563,46 +572,32 @@ public class ConfigHotloadEngine {
     }
 
     private void primeKnownSnapshot(File file) {
-        try {
-            updateKnownSnapshot(file, readNormalizedContent(file));
-        } catch (RuntimeException failure) {
-            updateKnownSnapshot(file, signature(file), null);
-        }
+        FileState current = state(file);
+        updateKnownSnapshot(file, current.signature(), current.content());
     }
 
+    /** Compares what the file system records about each known file; a file is opened only when that cannot decide. */
     private Set<File> scanForMissedChanges() {
         Set<File> changed = new HashSet<>();
         long startedAt = clock.getAsLong();
-        long bytes = 0L;
-        int files = 0;
-        while (signatureReconciliationIndex < signatureReconciliationFiles.size()
-                && files < RECONCILIATION_FILE_BUDGET) {
-            if (files > 0 && clock.getAsLong() - startedAt >= RECONCILIATION_TIME_BUDGET_NANOS) {
+        long nowMillis = System.currentTimeMillis();
+        int checked = 0;
+        while (signatureReconciliationIndex < signatureReconciliationFiles.size()) {
+            if (checked > 0 && clock.getAsLong() - startedAt >= RECONCILIATION_TIME_BUDGET_NANOS) {
                 break;
             }
             File file = signatureReconciliationFiles.get(signatureReconciliationIndex);
-            long size = reconciliationSize(file);
-            if (files > 0 && bytes + size > RECONCILIATION_BYTE_BUDGET) {
-                break;
-            }
             signatureReconciliationIndex++;
-            files++;
-            bytes += size;
+            checked++;
             if (file == null || !managedConfigFilePredicate.test(file)) {
                 continue;
             }
 
             String path = file.getAbsolutePath();
             signatureReconciliationSeenPaths.add(path);
-            String now = signature(file);
-            String previous = knownSignatures.put(path, now);
-            boolean contentChanged = false;
-            try {
-                String currentContent = readNormalizedContent(file);
-                contentChanged = !Objects.equals(knownContents.get(path), currentContent);
-            } catch (RuntimeException ignored) {
-            }
-            if (previous == null || !previous.equals(now) || contentChanged) {
+            FileStamp stamp = FileStamp.of(file);
+            if (!stamp.signature().equals(knownSignatures.get(path))
+                    || (needsContentCheck(path, stamp, nowMillis) && contentDiffers(path, file))) {
                 changed.add(file);
             }
         }
@@ -624,10 +619,28 @@ public class ConfigHotloadEngine {
         return changed;
     }
 
+    private boolean needsContentCheck(String path, FileStamp stamp, long nowMillis) {
+        return comparingAllContents
+                || handledNullContentSignatures.containsKey(path)
+                || stamp.canHideLaterWrite(previousReconciliationStartedMillis, nowMillis);
+    }
+
+    private boolean contentDiffers(String path, File file) {
+        try {
+            return !Objects.equals(knownContents.get(path), readNormalizedContent(file));
+        } catch (RuntimeException unreadable) {
+            return false;
+        }
+    }
+
     private void startSignatureReconciliation() {
         if (signatureReconciliationInProgress) {
             return;
         }
+        comparingAllContents = contentCheckRequired;
+        contentCheckRequired = false;
+        previousReconciliationStartedMillis = reconciliationStartedMillis;
+        reconciliationStartedMillis = System.currentTimeMillis();
         signatureReconciliationFiles = new ArrayList<>(safeKnownFiles());
         signatureReconciliationIndex = 0;
         signatureReconciliationSeenPaths.clear();
@@ -639,13 +652,6 @@ public class ConfigHotloadEngine {
         signatureReconciliationIndex = 0;
         signatureReconciliationSeenPaths.clear();
         signatureReconciliationInProgress = false;
-    }
-
-    private long reconciliationSize(File file) {
-        if (file == null || !file.isFile()) {
-            return 0L;
-        }
-        return Math.min(Math.max(0L, file.length()), MAX_RECONCILIATION_FILE_BYTES);
     }
 
     private void initializeDirectoryWatchService() {
@@ -777,15 +783,7 @@ public class ConfigHotloadEngine {
     }
 
     private String signature(File file) {
-        if (file == null || !file.exists()) {
-            return "missing";
-        }
-        try {
-            BasicFileAttributes attributes = Files.readAttributes(file.toPath(), BasicFileAttributes.class);
-            return attributes.lastModifiedTime().toMillis() + ":" + attributes.size() + ":" + attributes.fileKey();
-        } catch (IOException | SecurityException ignored) {
-            return "unreadable";
-        }
+        return FileStamp.of(file).signature();
     }
 
     private FileState state(File file) {
@@ -809,8 +807,8 @@ public class ConfigHotloadEngine {
     }
 
     private static String oversizeFailure(File file) {
-        if (file != null && file.isFile() && file.length() > MAX_RECONCILIATION_FILE_BYTES) {
-            return "the file is larger than " + MAX_RECONCILIATION_FILE_BYTES + " bytes";
+        if (file != null && file.isFile() && file.length() > MAX_CONFIG_FILE_BYTES) {
+            return "the file is larger than " + MAX_CONFIG_FILE_BYTES + " bytes";
         }
         return null;
     }
