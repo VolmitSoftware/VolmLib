@@ -334,6 +334,9 @@ public final class NativeModdedStructureStage<C, P extends StructureStartPlan, O
     }
 
     public void placeVanillaStructures(WorldGenLevel world, ChunkAccess chunk, StructureManager structureManager) {
+        ServerLevel level = world.getLevel();
+        visitExistingPois(chunk, (position, state) -> level.updatePOIOnBlockStateChange(
+                position, Blocks.AIR.defaultBlockState(), state));
         if (!structureManager.shouldGenerateStructures()) {
             return;
         }
@@ -407,11 +410,6 @@ public final class NativeModdedStructureStage<C, P extends StructureStartPlan, O
                 }
                 index++;
             }
-        }
-        if (!placementGroups.isEmpty()) {
-            ServerLevel level = world.getLevel();
-            visitExistingPois(chunk, (position, state) -> level.updatePOIOnBlockStateChange(
-                    position, Blocks.AIR.defaultBlockState(), state));
         }
         try {
             int runtimeMinY = world.getMinY();

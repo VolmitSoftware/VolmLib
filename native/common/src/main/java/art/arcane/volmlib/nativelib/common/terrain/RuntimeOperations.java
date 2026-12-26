@@ -16,6 +16,7 @@ import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.nio.file.Path;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalLong;
@@ -92,20 +93,38 @@ final class RuntimeOperations {
         return () -> {};
     }
 
-    @SuppressWarnings("unchecked")
     static Runnable stagePaperGenerator(Object global, Class<?> entryType, String world, String id)
             throws ReflectiveOperationException {
-        var field = RuntimeResolution.resolveField(global.getClass(), "worldGenerators");
-        Map<String, Object> generators = (Map<String, Object>) field.get(global);
-        Object previous = generators.get(world);
+        Field field = RuntimeResolution.resolveField(global.getClass(), "worldGenerators");
+        Object previous = generators(field, global).get(world);
         Object provider = previous == null ? null : entryType.getMethod("biomeProvider").invoke(previous);
         Object staged = entryType.getConstructor(String.class, String.class).newInstance(id, provider);
-        generators.put(world, staged);
+        replaceGenerator(field, global, world, staged);
         return () -> {
-            if (generators.get(world) != staged) return;
-            if (previous == null) generators.remove(world);
-            else generators.put(world, previous);
+            try {
+                if (generators(field, global).get(world) == staged) {
+                    replaceGenerator(field, global, world, previous);
+                }
+            } catch (IllegalAccessException e) {
+                throw new IllegalStateException("Paper world generators are not accessible.", e);
+            }
         };
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> generators(Field field, Object global) throws IllegalAccessException {
+        return (Map<String, Object>) field.get(global);
+    }
+
+    // The map is unmodifiable on a server's first start, so a copy takes its place.
+    private static void replaceGenerator(Field field, Object global, String world, Object entry) throws IllegalAccessException {
+        Map<String, Object> copy = new LinkedHashMap<>(generators(field, global));
+        if (entry == null) {
+            copy.remove(world);
+        } else {
+            copy.put(world, entry);
+        }
+        field.set(global, copy);
     }
 
     Object getRuntimeDatapackDimensions(RuntimeCapabilities capabilities) throws ReflectiveOperationException {

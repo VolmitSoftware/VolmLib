@@ -29,7 +29,10 @@ public interface NativeChunkAccess {
 
     void flushChunkIO(World world);
 
-    void reconcileNativeStructurePois(Chunk chunk);
+    void reconcilePois(Chunk chunk, boolean generated);
+
+    /** Spigot skips a chunk on save when only its persistent data changed. */
+    void markUnsaved(Chunk chunk);
 
     boolean clearChunkBlocks(Chunk chunk);
 }

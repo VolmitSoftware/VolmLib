@@ -1,13 +1,11 @@
 package art.arcane.volmlib.nativelib.v26_4_R1.terrain;
 
-import ca.spottedleaf.moonrise.common.util.TickThread;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.SectionPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.ai.village.poi.PoiManager;
 import net.minecraft.world.entity.ai.village.poi.PoiRecord;
-import net.minecraft.world.entity.ai.village.poi.PoiSection;
 import net.minecraft.world.entity.ai.village.poi.PoiType;
 import net.minecraft.world.entity.ai.village.poi.PoiTypes;
 import net.minecraft.world.level.WorldGenLevel;
@@ -22,6 +20,8 @@ import org.bukkit.NamespacedKey;
 import org.bukkit.persistence.PersistentDataType;
 
 import java.util.Arrays;
+import java.util.BitSet;
+import java.util.List;
 import java.util.Optional;
 
 public final class NativeStructurePoiUpdates {
@@ -58,25 +58,44 @@ public final class NativeStructurePoiUpdates {
         return world.setBlock(position, state, flags | skipPoiFlag, limit);
     }
 
-    public static void reconcile(LevelChunk chunk) {
-        long[] sections = chunk.persistentDataContainer.get(DIRTY_SECTIONS, PersistentDataType.LONG_ARRAY);
-        if (sections == null) {
+    /** Registers the POI blocks of marked sections, and of every section in a chunk that was just generated. */
+    public static void reconcile(LevelChunk chunk, boolean generated) {
+        long[] marked = chunk.persistentDataContainer.get(DIRTY_SECTIONS, PersistentDataType.LONG_ARRAY);
+        if (marked == null && !generated) {
             return;
         }
-        validateSections(chunk, sections);
-        ServerLevel world = (ServerLevel) chunk.getLevel();
-        TickThread.ensureTickThread(world, chunk.getPos(), "Native structure POIs require the chunk owning thread");
-        PoiManager manager = world.getPoiManager();
-        for (int word = 0; word < sections.length; word++) {
-            long remaining = sections[word];
-            while (remaining != 0) {
-                int index = (word << 6) + Long.numberOfTrailingZeros(remaining);
-                reconcileSection(chunk, manager, index);
-                remaining &= remaining - 1;
+        BitSet sections = new BitSet();
+        if (marked != null) {
+            validateSections(chunk, marked);
+            sections.or(BitSet.valueOf(marked));
+        }
+        if (generated) {
+            for (int index = 0; index < chunk.getSectionsCount(); index++) {
+                if (chunk.getSection(index).maybeHas(PoiTypes::hasPoi)) {
+                    sections.set(index);
+                }
             }
         }
-        chunk.persistentDataContainer.remove(DIRTY_SECTIONS);
-        chunk.markUnsaved();
+        if (!sections.isEmpty()) {
+            reconcileSections(chunk, sections);
+        }
+        if (marked != null) {
+            chunk.persistentDataContainer.remove(DIRTY_SECTIONS);
+            chunk.markUnsaved();
+        }
+    }
+
+    /** Matches the POI records to blocks that were written past the game. */
+    public static void reconcileRewritten(LevelChunk chunk) {
+        BitSet sections = new BitSet();
+        sections.set(0, chunk.getSectionsCount());
+        reconcileSections(chunk, sections);
+    }
+
+    private static void reconcileSections(LevelChunk chunk, BitSet sections) {
+        PoiManager manager = ((ServerLevel) chunk.getLevel()).getPoiManager();
+        removeStaleRecords(chunk, manager, sections);
+        sections.stream().forEach(index -> registerSection(chunk, manager, index));
     }
 
     private static void markSection(ChunkAccess chunk, int index) {
@@ -108,20 +127,21 @@ public final class NativeStructurePoiUpdates {
         }
     }
 
-    private static void reconcileSection(LevelChunk chunk, PoiManager manager, int index) {
-        SectionPos sectionPosition = SectionPos.of(chunk.getPos(), chunk.getSectionYFromSectionIndex(index));
-        Optional<PoiSection> existing = manager.getOrLoad(sectionPosition.asLong());
-        if (existing.isPresent()) {
-            for (PoiRecord record : existing.get().getRecords(type -> true, PoiManager.Occupancy.ANY).toList()) {
-                if (!PoiTypes.forState(chunk.getBlockState(record.getPos())).equals(Optional.of(record.getPoiType()))) {
-                    manager.remove(record.getPos());
-                }
-            }
-        }
+    private static void removeStaleRecords(LevelChunk chunk, PoiManager manager, BitSet sections) {
+        List<BlockPos> stale = manager.getInChunk(type -> true, chunk.getPos(), PoiManager.Occupancy.ANY)
+                .filter(record -> sections.get(chunk.getSectionIndex(record.getPos().getY())))
+                .filter(record -> !PoiTypes.forState(chunk.getBlockState(record.getPos())).equals(Optional.of(record.getPoiType())))
+                .map(PoiRecord::getPos)
+                .toList();
+        stale.forEach(manager::remove);
+    }
+
+    private static void registerSection(LevelChunk chunk, PoiManager manager, int index) {
         LevelChunkSection section = chunk.getSection(index);
         if (!section.maybeHas(PoiTypes::hasPoi)) {
             return;
         }
+        SectionPos sectionPosition = SectionPos.of(chunk.getPos(), chunk.getSectionYFromSectionIndex(index));
         BlockPos.MutableBlockPos position = new BlockPos.MutableBlockPos();
         for (int y = 0; y < 16; y++) {
             for (int z = 0; z < 16; z++) {

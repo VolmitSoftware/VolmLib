@@ -9,7 +9,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class RuntimeGeneratorTest {
     public record Settings(String generator, String biomeProvider) {}
-    private final Map<String, Settings> worldGenerators = new HashMap<>();
+    private Map<String, Settings> worldGenerators = new HashMap<>();
 
     @Test void restoresExistingProviderAndGenerator() throws Exception {
         var previous = new Settings("other","climate");
@@ -30,5 +30,23 @@ class RuntimeGeneratorTest {
         worldGenerators.put("studio",replacement);
         cleanup.run();
         assertSame(replacement,worldGenerators.get("studio"));
+    }
+
+    @Test void stagesWhenTheServerStartsWithAnUnmodifiableMap() throws Exception {
+        worldGenerators = Map.of();
+        Runnable cleanup = RuntimeOperations.stagePaperGenerator(this, Settings.class, "studio", "Iris:runtime");
+        assertEquals("Iris:runtime", worldGenerators.get("studio").generator());
+        cleanup.run();
+        assertTrue(worldGenerators.isEmpty());
+    }
+
+    @Test void keepsOtherWorldsOfAnUnmodifiableMap() throws Exception {
+        Settings other = new Settings("other", null);
+        worldGenerators = Map.of("lobby", other);
+        Runnable cleanup = RuntimeOperations.stagePaperGenerator(this, Settings.class, "studio", "Iris:runtime");
+        assertSame(other, worldGenerators.get("lobby"));
+        assertEquals("Iris:runtime", worldGenerators.get("studio").generator());
+        cleanup.run();
+        assertEquals(Map.of("lobby", other), worldGenerators);
     }
 }

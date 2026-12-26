@@ -158,8 +158,13 @@ public class NativeChunkAccessImpl implements NativeChunkAccess {
     }
 
     @Override
-    public void reconcileNativeStructurePois(Chunk chunk) {
-        NativeStructurePoiUpdates.reconcile((LevelChunk) ((CraftChunk) chunk).getHandle(ChunkStatus.FULL));
+    public void reconcilePois(Chunk chunk, boolean generated) {
+        NativeStructurePoiUpdates.reconcile((LevelChunk) ((CraftChunk) chunk).getHandle(ChunkStatus.FULL), generated);
+    }
+
+    @Override
+    public void markUnsaved(Chunk chunk) {
+        ((CraftChunk) chunk).getHandle(ChunkStatus.FULL).markUnsaved();
     }
 
     @Override
@@ -200,6 +205,7 @@ public class NativeChunkAccessImpl implements NativeChunkAccess {
     }
 
     protected void finishChunkRewrite(ServerLevel level, LevelChunk chunk) {
+        NativeStructurePoiUpdates.reconcileRewritten(chunk);
         Heightmap.primeHeightmaps(chunk, ChunkStatus.FULL.heightmapsAfter());
         chunk.markUnsaved();
         ThreadedLevelLightEngine lightEngine = (ThreadedLevelLightEngine) level.getChunkSource().getLightEngine();

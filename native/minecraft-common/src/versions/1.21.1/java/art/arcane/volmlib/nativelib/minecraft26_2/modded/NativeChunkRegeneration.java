@@ -26,6 +26,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.level.ThreadedLevelLightEngine;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.ai.village.poi.PoiTypes;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.EntityBlock;
@@ -81,6 +82,9 @@ public final class NativeChunkRegeneration {
                                 }
                             }
                             BlockState previous = section.setBlockState(x, y, z, target, false);
+                            if (previous != target && (PoiTypes.hasPoi(previous) || PoiTypes.hasPoi(target))) {
+                                level.onBlockStateChange(new BlockPos(baseX + x, worldY, baseZ + z), previous, target);
+                            }
                             if (previous != target) {
                                 BlockPos position = new BlockPos(baseX + x, worldY, baseZ + z);
                                 if (previous.getLightEmission() != target.getLightEmission()
