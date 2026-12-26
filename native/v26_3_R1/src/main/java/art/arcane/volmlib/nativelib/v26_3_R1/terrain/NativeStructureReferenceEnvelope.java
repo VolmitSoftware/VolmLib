@@ -127,6 +127,15 @@ public final class NativeStructureReferenceEnvelope {
         }
     }
 
+    /** Whether all of a start is in reach of its references. Warns once for each structure where it is not. */
+    public static boolean canPublish(StructureStart start, String structureKey) {
+        if (contentFitsReferenceRange(start)) {
+            return true;
+        }
+        warnSkippedContent(start, start.getStructure(), structureKey);
+        return false;
+    }
+
     public static BoundingBox contentBounds(StructureStart start) {
         return contentBounds(start.getPieces());
     }

@@ -3,6 +3,7 @@ package art.arcane.volmlib.nativelib.v26_3_R1.terrain;
 
 import art.arcane.volmlib.nativelib.terrain.NativeBlockChangeSet;
 import art.arcane.volmlib.nativelib.terrain.NativePlacementFailures;
+import art.arcane.volmlib.nativelib.terrain.land.NativeLandPolicy;
 import art.arcane.volmlib.nativelib.terrain.structure.StructureCachePolicy;
 import art.arcane.volmlib.nativelib.terrain.structure.StructureOwnershipRecordView;
 import art.arcane.volmlib.nativelib.terrain.structure.StructurePlacementDecision;
@@ -180,7 +181,7 @@ public class NativeStructureFailedPlacementTest {
             when(world.getBiomeManager()).thenReturn(new BiomeManager((x, y, z) -> biome, 7L));
             when(world.setBlock(any(), any(), anyInt(), anyInt())).thenReturn(true);
             stage = new NativeBukkitStructureStage<>(new NativeBukkitStructureStage.Configuration<>(
-                    null, null, -64, policy, cache, null));
+                    null, null, -64, policy, cache, null, new NativeLandStage<>(null, mock(NativeLandPolicy.class), () -> true)));
         }
 
         private List<String> recordSkips() {

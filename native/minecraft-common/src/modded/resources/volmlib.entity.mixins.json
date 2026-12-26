@@ -12,6 +12,7 @@
     "BoatStateAccess",
     "StructureTemplatePaletteConcurrencyMixin",
     "WorldGenerationWriteGuardMixin",
+    "OceanMonumentHeightMixin",
     "ChunkMapTerrainReceiptAccess",
     "ChunkTerrainReceiptMixin",
     "LevelChunkTerrainReceiptMixin",

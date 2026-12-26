@@ -2,6 +2,7 @@ package art.arcane.volmlib.nativelib.terrain.feature;
 
 import art.arcane.volmlib.nativelib.terrain.NativeBlockChangeSet;
 import art.arcane.volmlib.nativelib.terrain.NativeBlockPositionPredicate;
+import art.arcane.volmlib.nativelib.terrain.land.NativeLandPolicy;
 import java.util.List;
 import java.util.Set;
 import java.util.function.IntBinaryOperator;
@@ -18,6 +19,8 @@ public interface NativeImportedFeaturePolicy<D> {
     Placement placement(int chunkX, int chunkZ);
     NativeBlockChangeSet trackedBlockPositions(NativeBlockChangeSet.Bounds bounds);
     void invalidateBlockChanges(NativeBlockChangeSet changes);
+    /** The land that these features keep out of, or null when the world has none. */
+    NativeLandPolicy<D> land();
     void info(String message);
     void warn(String message);
     void error(String message, Throwable cause);

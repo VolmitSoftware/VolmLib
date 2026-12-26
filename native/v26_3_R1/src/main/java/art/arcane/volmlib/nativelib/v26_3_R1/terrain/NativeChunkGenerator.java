@@ -21,6 +21,9 @@ import art.arcane.volmlib.nativelib.v26_3_R1.terrain.NativeStructureVolumeSource
 
 
 import art.arcane.volmlib.nativelib.v26_3_R1.terrain.NativeImportedFeatureStage;
+import art.arcane.volmlib.nativelib.minecraft26_2.land.NativeLandFeatureStage;
+import art.arcane.volmlib.nativelib.minecraft26_2.land.NativeLandStructures;
+import art.arcane.volmlib.nativelib.terrain.land.NativeLandPolicy;
 
 import art.arcane.volmlib.nativelib.v26_3_R1.terrain.NativeBiomeSourceImpl;
 import art.arcane.volmlib.nativelib.v26_3_R1.terrain.NativeBiomeRegistryImpl;
@@ -162,6 +165,8 @@ public class NativeChunkGenerator<C, D, P extends StructureStartPlan, O extends 
     private final int runtimeSeaLevel;
     private final ConcurrentHashMap<SpawnTableKey, WeightedList<MobSpawnSettings.SpawnerData>> mergedSpawnTables = new ConcurrentHashMap<>();
     private final NativeImportedFeatureStage<D> importedFeatures;
+    private final NativeLandFeatureStage<D> landFeatures;
+    private final NativeLandStage<D> landStructures;
     private final NativeTerrainColumns terrainColumns;
     private final NativeTerrainPipeline<R> terrainPipeline;
     private final NativeStructureStateLifecycle structureStateLifecycle;
@@ -180,6 +185,9 @@ public class NativeChunkGenerator<C, D, P extends StructureStartPlan, O extends 
         this.biomePolicy = biomes.policy();
         this.importedFeatures = new NativeImportedFeatureStage<>(context.importedFeatures());
         ServerLevel level = ((CraftWorld) configuration.world()).getHandle();
+        NativeLandPolicy<D> land = context.land();
+        this.landFeatures = new NativeLandFeatureStage<>(land);
+        this.landStructures = new NativeLandStage<>(level, land, context::generateStructures);
         this.runtimeLevel = level;
         this.structureStateLifecycle = new NativeStructureStateLifecycle(new NativeStructureStateLifecycle.Configuration(
                 level, this, context.bootstrap()));
@@ -188,16 +196,19 @@ public class NativeChunkGenerator<C, D, P extends StructureStartPlan, O extends 
         this.runtimeHeight = level.getHeight();
         this.runtimeSeaLevel = runtimeMinY + context.fluidHeight();
         this.nativeStructures = new NativeBukkitStructureStage<>(new NativeBukkitStructureStage.Configuration<>(
-                this, customBiomeSource, runtimeMinY, context.structures(), context.structureCache(), context.structureActivationKey()));
+                this, customBiomeSource, runtimeMinY, context.structures(), context.structureCache(), context.structureActivationKey(), landStructures));
         this.terrainPipeline = new NativeTerrainPipeline<>(new NativeTerrainPipeline.Configuration<>(
                 delegate, context, biomePolicy, runtimeMinY));
         context.onRetirement(this::evictRuntimeCaches);
+        landStructures.structures().install(land);
         installNativeStructureVolumeIndex(level);
     }
 
     private void evictRuntimeCaches(int runtimeId) {
         terrainColumns.evictRuntime(runtimeId);
         importedFeatures.evictRuntime(runtimeId);
+        landFeatures.evictRuntime(runtimeId);
+        landStructures.structures().evictRuntime(runtimeId);
         mergedSpawnTables.keySet().removeIf(key -> key.runtimeId() == runtimeId);
         nativeStructures.evictRuntime(runtimeId);
     }
@@ -206,6 +217,7 @@ public class NativeChunkGenerator<C, D, P extends StructureStartPlan, O extends 
         WeakReference<ServerLevel> levelReference = new WeakReference<>(level);
         WeakReference<ChunkGenerator> generatorReference = new WeakReference<>(this);
         WeakReference<BiomeSource> biomeSourceReference = new WeakReference<>(customBiomeSource);
+        WeakReference<NativeLandStructures<D>> landReference = new WeakReference<>(landStructures.structures());
         context.installVolumes( new NativeStructureVolumeSource<>(
                 new NativeStructureVolumeSource.Context(
                 level.registryAccess(),
@@ -218,7 +230,8 @@ public class NativeChunkGenerator<C, D, P extends StructureStartPlan, O extends 
                     ServerLevel active = levelReference.get();
                     return active == null || !active.structureManager().shouldGenerateStructures()
                             ? null : active.getChunkSource().getGeneratorState();
-                }),
+                },
+                landReference::get),
                 context.volumes())::volumesAt);
     }
 
@@ -250,9 +263,7 @@ public class NativeChunkGenerator<C, D, P extends StructureStartPlan, O extends 
              NativeGenerationScope ignored = context.openContext(lease)) {
             HolderSet<Structure> reachable = nativeStructures.filterReachableStructures(level, holders);
             NativeStructureVanillaLocator.Candidate nativeCandidate =
-                    reachable == null || reachable.size() == 0 ? null
-                            : NativeStructureVanillaLocator.predict(
-                                    level, reachable, pos, radius, findUnexplored);
+                    landStructures.locate(holders, reachable, pos, radius, findUnexplored);
             return nativeStructures.findNearestStructure(
                     level, holders, pos, Math.max(0, radius),
                     findUnexplored, context.current(), nativeCandidate);
@@ -284,7 +295,7 @@ public class NativeChunkGenerator<C, D, P extends StructureStartPlan, O extends 
 
     @Override
     public int getSeaLevel() {
-        return runtimeSeaLevel;
+        return landFeatures.seaLevel(runtimeSeaLevel);
     }
 
     @Override
@@ -306,6 +317,7 @@ public class NativeChunkGenerator<C, D, P extends StructureStartPlan, O extends 
             if (!allowsRoutedDiscreteGeneration(access, ChunkStatus.STRUCTURE_STARTS)) {
                 return;
             }
+            landStructures.publish(access, structureManager);
             Map<Structure, StructureStart> previousStarts = new HashMap<>(access.getAllStarts());
             super.createStructures(registryAccess, structureState, structureManager, access, templateManager, levelKey);
             Map<Structure, P> configuredStarts = NativeStructureStartInjector.inject(
@@ -318,7 +330,8 @@ public class NativeChunkGenerator<C, D, P extends StructureStartPlan, O extends 
                             templateManager,
                             levelKey,
                             this,
-                            customBiomeSource
+                            customBiomeSource,
+                            landStructures::owns
                     ));
             nativeStructures.adjustGeneratedStructures(
                     registryAccess, access, previousStarts, configuredStarts, templateManager);
@@ -357,7 +370,7 @@ public class NativeChunkGenerator<C, D, P extends StructureStartPlan, O extends 
              NativeGenerationLease lease = context.acquireLease("bukkit_nms_create_references");
              NativeGenerationScope ignored = context.openContext(lease)) {
             NativeStructureReferenceRepair.createReferences(
-                    context.structures().structurePolicy(context.current()), generatoraccessseed, structuremanager, ichunkaccess);
+                    context.structures().structurePolicy(context.current()), generatoraccessseed, structuremanager, ichunkaccess, landStructures::owns);
         }
     }
 
@@ -466,11 +479,13 @@ public class NativeChunkGenerator<C, D, P extends StructureStartPlan, O extends 
                 // Bind-time equivalent for Bukkit: the table is built on the first decorated chunk, which is where a
                 // feature-order cycle is reported once and degraded to features-off.
                 importedFeatures.prepare(generatoraccessseed);
+                landFeatures.prepare(generatoraccessseed);
                 addVanillaDecorations(generatoraccessseed, ichunkaccess, structuremanager);
                 // Vanilla's placed-feature pass, on THIS thread. The delegate is still called with
                 // addVanillaDecorations=false below, so the vanilla half never runs twice. Inert when
                 // the biomes of the dimension declare no feature that importedFeatures lets through.
                 importedFeatures.run(generatoraccessseed, ichunkaccess, this);
+                landFeatures.run(generatoraccessseed, ichunkaccess);
                 decorateDelegate(delegate, generatoraccessseed, ichunkaccess, structuremanager);
             }
             NativeTerrainPipeline.claimGeneratedSemantics(route, ichunkaccess, context.minimumY());
@@ -495,6 +510,10 @@ public class NativeChunkGenerator<C, D, P extends StructureStartPlan, O extends 
      */
     @Override
     public BiomeGenerationSettings getBiomeGenerationSettings(Holder<Biome> holder) {
+        BiomeGenerationSettings land = landFeatures.generationSettings(holder);
+        if (land != null) {
+            return land;
+        }
         BiomeGenerationSettings imported = importedFeatures.generationSettings(holder);
         return imported == null ? super.getBiomeGenerationSettings(holder) : imported;
     }

@@ -15,6 +15,7 @@ import art.arcane.volmlib.nativelib.terrain.NativeBlockColumn;
 import art.arcane.volmlib.nativelib.terrain.NativeSpawnSelection;
 import art.arcane.volmlib.nativelib.terrain.NativeSpawnBiomePolicy;
 import art.arcane.volmlib.nativelib.terrain.feature.NativeFeatureTable;
+import art.arcane.volmlib.nativelib.terrain.land.NativeLandPolicy;
 import art.arcane.volmlib.nativelib.terrain.structure.StructureStartPlan;
 import art.arcane.volmlib.nativelib.terrain.structure.StructureOwnershipRecordView;
 import art.arcane.volmlib.nativelib.terrain.structure.StructureReferencePolicy;
@@ -24,6 +25,9 @@ import java.util.concurrent.Executor;
 public interface NativeModdedGeneratorPolicy<C, P extends StructureStartPlan, O extends StructureOwnershipRecordView<O>> {
     <H, S> NativeModdedBiomePolicy<H, S> biomePolicy(NativeBiomeSourceAccess<H, S> source);
     FeatureStage<C> featureStage(NativeFeatureBiomeSource source);
+    NativeLandPolicy<?> land();
+    /** The same for a context that does not generate yet. */
+    NativeLandPolicy<?> land(C context);
     NativeModdedStructureStage.Policy<C, P, O> structures();
     NativeSpawnBiomePolicy<C> spawns();
     NativeModdedServer server();

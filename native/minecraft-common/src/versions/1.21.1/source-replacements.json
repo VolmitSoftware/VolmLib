@@ -757,6 +757,96 @@
         "pattern": "\\bAbstractBoat\\b",
         "replacement": "Boat"
       }
+    ],
+    "art/arcane/volmlib/nativelib/minecraft26_2/land/NativeLandView.java": [
+      {
+        "pattern": "\\bgetMinY\\(",
+        "replacement": "getMinBuildHeight("
+      },
+      {
+        "pattern": "import net\\.minecraft\\.world\\.attribute\\.EnvironmentAttributeReader;\\n",
+        "replacement": ""
+      },
+      {
+        "pattern": "    @Override\\n    public EnvironmentAttributeReader environmentAttributes\\(\\) \\{[^}]*\\}\\n\\n",
+        "replacement": ""
+      },
+      {
+        "pattern": "    @Override\\n    public void updateNeighborsAt\\([^}]*\\}\\n\\n",
+        "replacement": ""
+      },
+      {
+        "pattern": "neighborShapeChanged\\(Direction direction, BlockPos position, BlockPos neighbour, BlockState state,",
+        "replacement": "neighborShapeChanged(Direction direction, BlockState state, BlockPos position, BlockPos neighbour,"
+      },
+      {
+        "pattern": "neighborShapeChanged\\(direction, inWorld\\(position\\), inWorld\\(neighbour\\), state,",
+        "replacement": "neighborShapeChanged(direction, state, inWorld(position), inWorld(neighbour),"
+      },
+      {
+        "pattern": "playSound\\(Entity source",
+        "replacement": "playSound(Player source"
+      },
+      {
+        "pattern": "levelEvent\\(Entity source",
+        "replacement": "levelEvent(Player source"
+      }
+    ],
+    "art/arcane/volmlib/nativelib/minecraft26_2/land/NativeLandChunk.java": [
+      {
+        "pattern": "\\bgetMinY\\(",
+        "replacement": "getMinBuildHeight("
+      },
+      {
+        "pattern": "BlockState state, int flags\\)",
+        "replacement": "BlockState state, boolean flags)"
+      },
+      {
+        "pattern": "ShortArrayList\\.of\\(packOffsetCoordinates\\(place\\)\\)",
+        "replacement": "packOffsetCoordinates(place)"
+      },
+      {
+        "pattern": "getPosFromTag\\(getPos\\(\\), tag\\)",
+        "replacement": "getPosFromTag(tag)"
+      }
+    ],
+    "art/arcane/volmlib/nativelib/minecraft26_2/land/NativeLandFrame.java": [
+      {
+        "pattern": "\\bgetMinY\\(",
+        "replacement": "getMinBuildHeight("
+      }
+    ],
+    "art/arcane/volmlib/nativelib/minecraft26_2/land/NativeLandBiomes.java": [
+      {
+        "pattern": "biomes\\.get\\(",
+        "replacement": "biomes.getHolder("
+      },
+      {
+        "pattern": "biomes\\.getOrThrow\\(",
+        "replacement": "biomes.getHolderOrThrow("
+      }
+    ],
+    "art/arcane/volmlib/nativelib/minecraft26_2/land/NativeLandFeatureStage.java": [
+      {
+        "pattern": "\\bgetMinY\\(",
+        "replacement": "getMinBuildHeight("
+      },
+      {
+        "pattern": "\\bcenter\\.([xz])\\(\\)",
+        "replacement": "center.$1"
+      }
+    ],
+    "art/arcane/volmlib/nativelib/minecraft26_2/land/NativeLandViews.java": [
+      {
+        "pattern": "\\bcenter\\.([xz])\\(\\)",
+        "replacement": "center.$1"
+      }
+    ],
+    "art/arcane/volmlib/nativelib/minecraft26_2/land/NativeLandStates.java": [
+      {
+        "pattern": "BuiltInRegistries\\.BLOCK,",
+        "replacement": "BuiltInRegistries.BLOCK.asLookup(),"
+      }
     ]
   }
 }

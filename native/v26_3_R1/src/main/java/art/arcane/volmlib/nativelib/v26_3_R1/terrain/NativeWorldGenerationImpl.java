@@ -255,7 +255,7 @@ public final class NativeWorldGenerationImpl implements NativeWorldGeneration {
         }
     }
 
-    private ChunkGeneratorStructureState createStructureState(
+    static ChunkGeneratorStructureState createStructureState(
             ServerLevel level,
             ChunkGenerator generator,
             ChunkGeneratorStructureState currentState

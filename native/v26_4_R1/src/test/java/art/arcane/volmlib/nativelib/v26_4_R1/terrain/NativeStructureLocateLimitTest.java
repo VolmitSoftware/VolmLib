@@ -344,7 +344,7 @@ public class NativeStructureLocateLimitTest {
             });
             stage = new NativeBukkitStructureStage<>(
                     new NativeBukkitStructureStage.Configuration<Object, Object, StructureStartPlan, Ownership>(
-                            null, null, 0, policy, null, null));
+                            null, null, 0, policy, null, null, null));
         }
 
         private Holder<Structure> add(String key, StructureLocateSearchAccess<StructureStart, Ownership> search) {

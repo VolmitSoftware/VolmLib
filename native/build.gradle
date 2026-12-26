@@ -32,15 +32,28 @@ subprojects {
         withSourcesJar()
     }
 
+    // The game's side of datapack land is shared, and an older version has its own form of some of the files.
     if (project.name in ['v26_2_R1', 'v26_3_R1', 'v26_4_R1']) {
-        sourceSets.main.java.srcDir(rootProject.file('native/minecraft-common/src/land/java'))
+        File minecraftSources = rootProject.file('native/minecraft-common/src')
+        File ownSources = new File(minecraftSources, project.name == 'v26_2_R1' ? '26.2/java' : "versions/26.${project.name[4]}/java")
+        SourceDirectorySet land = objects.sourceDirectorySet('land', 'datapack land')
+        land.srcDir(new File(minecraftSources, 'land/java'))
+        land.exclude { FileTreeElement source -> !source.directory && new File(ownSources, source.path).isFile() }
+        SourceDirectorySet ownLand = objects.sourceDirectorySet('ownLand', 'datapack land of this version')
+        ownLand.srcDir(ownSources)
+        ownLand.include('art/arcane/volmlib/nativelib/minecraft26_2/land/**')
+        sourceSets.main.java.source(land)
+        sourceSets.main.java.source(ownLand)
+        sourceSets.test.java.srcDir(new File(minecraftSources, 'landTest/java'))
+        String landVersions = [v26_2_R1: '26.1.2,26.2', v26_3_R1: '26.3', v26_4_R1: '26.4,26.4.1'][project.name]
+        tasks.withType(Test).configureEach {
+            systemProperty('volmlib.land.versions', landVersions)
+        }
     }
     if (project.name == 'v26_2_R1') {
         sourceSets.main.java.srcDir(rootProject.file('native/minecraft-common/src/main/java'))
         sourceSets.main.java.srcDir(rootProject.file('native/minecraft-common/src/26.2/java'))
         sourceSets.main.java.exclude('**/minecraft26_2/modded/**')
-        // src/26.2 has its own.
-        sourceSets.main.java.exclude { FileTreeElement source -> source.file.path.replace('\\', '/').endsWith('/src/land/java/art/arcane/volmlib/nativelib/minecraft26_2/land/NativeLandGame.java') }
     }
 
     tasks.withType(JavaCompile).configureEach {

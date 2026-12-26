@@ -1,6 +1,7 @@
 package art.arcane.volmlib.nativelib.terrain;
 
 import art.arcane.volmlib.nativelib.terrain.feature.NativeImportedFeaturePolicy;
+import art.arcane.volmlib.nativelib.terrain.land.NativeLandPolicy;
 import art.arcane.volmlib.nativelib.terrain.structure.NativeStructureVolume;
 import art.arcane.volmlib.nativelib.terrain.structure.StructureStagePolicy;
 import art.arcane.volmlib.nativelib.terrain.structure.StructureCachePolicy;
@@ -19,6 +20,7 @@ public interface NativeBukkitGeneratorContext<C, D, P extends StructureStartPlan
     C current();
     <H, V> NativeBiomeSourcePolicy<H> biomes(NativeBiomeRegistry<H, V> registry);
     NativeImportedFeaturePolicy<D> importedFeatures();
+    NativeLandPolicy<D> land();
     NativeStructureBootstrapPolicy bootstrap();
     NativeTerrainColumnPolicy columns();
     StructureStagePolicy<C, P, O> structures();

@@ -25,6 +25,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Predicate;
 
 public final class NativeStructureStartInjector {
     private static final Set<String> WARNED_DUPLICATE_STRUCTURES = ConcurrentHashMap.newKeySet();
@@ -56,6 +57,9 @@ public final class NativeStructureStartInjector {
             }
             StructureStart existing = NativeWorldgenVersion.startForStructure(
                     context.structureManager(), structure, chunk);
+            if (existing != null && context.kept().test(existing)) {
+                continue;
+            }
             boolean replacement = plan.replacesSource();
             if (!replacement && existing != null && existing.isValid()) {
                 replacement = context.policy().sourceReplaced(identifier.toString(),
@@ -117,6 +121,7 @@ public final class NativeStructureStartInjector {
         return start != null && start.isValid();
     }
 
+    /** @param kept starts that no placement of the pack replaces */
     public record InjectionContext<P extends StructureStartPlan>(
             StructureInjectionPolicy<P> policy,
             RegistryAccess registryAccess,
@@ -126,7 +131,8 @@ public final class NativeStructureStartInjector {
             StructureTemplateManager templateManager,
             ResourceKey<Level> levelKey,
             ChunkGenerator generator,
-            BiomeSource biomeSource
+            BiomeSource biomeSource,
+            Predicate<StructureStart> kept
     ) {
     }
 }

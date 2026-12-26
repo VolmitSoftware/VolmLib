@@ -288,7 +288,7 @@ public final class NativeStructureVerticalPlacer {
         cachedBounds.move(0, offsetY, 0);
     }
 
-    private static void moveStructurePiece(StructurePiece piece, int offsetY) {
+    public static void moveStructurePiece(StructurePiece piece, int offsetY) {
         piece.move(0, offsetY, 0);
         if (piece instanceof OceanMonumentPieces.MonumentBuilding building) {
             for (StructurePiece child : monumentChildPieces(building)) {

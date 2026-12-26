@@ -50,7 +50,6 @@ import art.arcane.volmlib.util.nbt.tag.CompoundTag;
 import it.unimi.dsi.fastutil.objects.Object2IntMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
-import net.minecraft.core.HolderLookup;
 import net.minecraft.core.IdMapper;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.Registry;
@@ -80,8 +79,8 @@ import net.minecraft.world.entity.ai.village.VillageSiege;
 import net.minecraft.world.entity.npc.CatSpawner;
 import net.minecraft.world.entity.npc.wanderingtrader.WanderingTraderSpawner;
 import net.minecraft.world.level.CustomSpawner;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.levelgen.PatrolSpawner;
-import net.minecraft.world.level.levelgen.RandomState;
 import net.minecraft.world.level.levelgen.PhantomSpawner;
 import net.minecraft.server.level.ThreadedLevelLightEngine;
 import net.minecraft.tags.TagKey;
@@ -257,7 +256,7 @@ public final class NativeWorldGenerationImpl implements NativeWorldGeneration {
         }
     }
 
-    private ChunkGeneratorStructureState createStructureState(
+    static ChunkGeneratorStructureState createStructureState(
             ServerLevel level,
             ChunkGenerator generator,
             ChunkGeneratorStructureState currentState
@@ -268,12 +267,18 @@ public final class NativeWorldGenerationImpl implements NativeWorldGeneration {
         try {
             ServerLevel.class.getMethod("paperConfig");
         } catch (NoSuchMethodException plainBukkit) {
-            // CraftBukkit exposes the vanilla overload. Paper adds a world configuration argument.
+            // CraftBukkit has the method of the game, Spigot adds its world configuration and Paper another one.
             try {
-                Method create = ChunkGenerator.class.getMethod("createState", HolderLookup.class, RandomState.class, long.class);
-                return (ChunkGeneratorStructureState) create.invoke(generator, sets, random, seed);
+                for (Method create : ChunkGenerator.class.getMethods()) {
+                    if (create.getName().equals("createState")) {
+                        return (ChunkGeneratorStructureState) (create.getParameterCount() == 3
+                                ? create.invoke(generator, sets, random, seed)
+                                : create.invoke(generator, sets, random, seed, Level.class.getField("spigotConfig").get(level)));
+                    }
+                }
+                throw new NoSuchMethodException("ChunkGenerator.createState");
             } catch (ReflectiveOperationException failure) {
-                throw new IllegalStateException("Cannot create the CraftBukkit structure state", failure);
+                throw new IllegalStateException("Cannot create the structure state of this server", failure);
             }
         }
         return generator.createState(sets, random, seed, level.paperConfig());

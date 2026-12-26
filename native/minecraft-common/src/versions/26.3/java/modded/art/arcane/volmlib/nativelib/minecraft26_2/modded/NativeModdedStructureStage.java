@@ -20,6 +20,7 @@ package art.arcane.volmlib.nativelib.minecraft26_2.modded;
 
 
 
+import art.arcane.volmlib.nativelib.minecraft26_2.land.NativeLandStructures;
 import art.arcane.volmlib.nativelib.terrain.structure.StructureStagePolicy;
 import art.arcane.volmlib.nativelib.terrain.structure.StructureStagePolicy.Footprint;
 import art.arcane.volmlib.nativelib.terrain.structure.StructureStagePolicy.LocateRequest;
@@ -50,6 +51,7 @@ import art.arcane.volmlib.nativelib.terrain.structure.StructurePalette;
 import art.arcane.volmlib.nativelib.terrain.structure.StructurePlacementDecision;
 import art.arcane.volmlib.nativelib.terrain.structure.StructureReferencePolicy;
 import art.arcane.volmlib.nativelib.terrain.structure.StructureSeaSurface;
+import art.arcane.volmlib.nativelib.terrain.structure.StructureTerrainSettings;
 import art.arcane.volmlib.nativelib.terrain.structure.StructureWaterRules;
 import art.arcane.volmlib.nativelib.terrain.structure.StructureStartPlan;
 import art.arcane.volmlib.nativelib.terrain.structure.StructureVolumePolicy;
@@ -103,18 +105,21 @@ public final class NativeModdedStructureStage<C, P extends StructureStartPlan, O
     private final ChunkGenerator generator;
     private final Supplier<? extends NativeModdedBiomeSource<?>> biomeSource;
     private final Policy<C, P, O> policy;
+    private final NativeLandStructures<?> land;
     private volatile StructureStepCache structureStepCache;
 
     public NativeModdedStructureStage(Options<C, P, O> options) {
         generator = options.generator();
         biomeSource = options.biomeSource();
         policy = options.policy();
+        land = options.land();
     }
 
     public void installVolumeIndex(ServerLevel level, C engine) {
         WeakReference<ServerLevel> levelReference = new WeakReference<>(level);
         WeakReference<ChunkGenerator> generatorReference = new WeakReference<>(generator);
         WeakReference<BiomeSource> biomeSourceReference = new WeakReference<>(biomeSource.get());
+        WeakReference<NativeLandStructures<?>> landReference = new WeakReference<>(land);
         policy.installVolumeSource(engine, new NativeStructureVolumeSource<>(
                 new NativeStructureVolumeSource.Context(
                 level.registryAccess(),
@@ -127,7 +132,8 @@ public final class NativeModdedStructureStage<C, P extends StructureStartPlan, O
                     ServerLevel active = levelReference.get();
                     return active == null || !active.structureManager().shouldGenerateStructures()
                             ? null : active.getChunkSource().getGeneratorState();
-                }),
+                },
+                landReference::get),
                 policy.volumePolicy()));
     }
 
@@ -365,6 +371,16 @@ public final class NativeModdedStructureStage<C, P extends StructureStartPlan, O
                                 && !policy.allowsFootprint(current, new Footprint(footprint.minX(), footprint.minZ(), footprint.maxX(), footprint.maxZ()))) {
                             continue;
                         }
+                        NativeLandStructures<?>.Place place = land.place(start);
+                        if (place != null) {
+                            resolvedPlacements.add(new NativePlacement(start, null, place));
+                            heightmapStarts.add(start);
+                            if (place.isBent(start)) {
+                                terrainTargets.add(new NativeStructureTerrainIntegrator.TerrainTarget(structureId, start, StructureTerrainSettings.SOURCE));
+                            }
+                            vegetationTargets.add(start);
+                            continue;
+                        }
                         O ownership =
                                 NativeStructureOwnershipRecovery.resolve(
                     policy.structurePolicy(current), world.getLevel(), structureId, structure, start);
@@ -373,7 +389,7 @@ public final class NativeModdedStructureStage<C, P extends StructureStartPlan, O
                         if (!decision.generate()) {
                             continue;
                         }
-                        resolvedPlacements.add(new NativePlacement(start, decision));
+                        resolvedPlacements.add(new NativePlacement(start, decision, null));
                         heightmapStarts.add(start);
                         terrainTargets.add(new NativeStructureTerrainIntegrator.TerrainTarget(
                                 structureId, start,
@@ -458,7 +474,7 @@ public final class NativeModdedStructureStage<C, P extends StructureStartPlan, O
                 for (NativePlacement placement : group.placements()) {
                     try {
                         placeVanillaStructure(boundedWorld, structureManager, random, area, chunkPos,
-                                group.structureId(), placement.start(), placement.decision());
+                                group.structureId(), placement);
                     } catch (Throwable error) {
                         containStructure(error, "vanilla structure", group.structureId(), chunkPos);
                     }
@@ -533,16 +549,22 @@ public final class NativeModdedStructureStage<C, P extends StructureStartPlan, O
 
     private void placeVanillaStructure(ModdedNativeStructureWorldgenAccess world, StructureManager structureManager,
                                        WorldgenRandom random, BoundingBox area, ChunkPos chunkPos,
-                                       String structureId, StructureStart start,
-                                       StructurePlacementDecision decision) {
+                                       String structureId, NativePlacement placement) {
         C current = policy.current();
         world.setCurrentlyGenerating(() -> policy.generationLabel(structureId));
+        int seaLevel = world.getSeaLevel();
         try {
+            if (placement.place() != null) {
+                world.setSeaLevel(placement.place().seaLevel());
+                placement.start().placeInChunk(world, structureManager, generator, random, area, chunkPos);
+                return;
+            }
             NativeStructurePostProcessor.place(
                     world, structureManager, generator, random, area, chunkPos,
-                    structureId, start, decision, this::resolvePaletteBlock,
+                    structureId, placement.start(), placement.decision(), this::resolvePaletteBlock,
                     policy.surfaceHeight(current));
         } finally {
+            world.setSeaLevel(seaLevel);
             world.setCurrentlyGenerating(null);
         }
     }
@@ -642,7 +664,8 @@ public final class NativeModdedStructureStage<C, P extends StructureStartPlan, O
         return policy.worldgenHeight(generationEngine, runtimeMinY, true);
     }
 
-    private record NativePlacement(StructureStart start, StructurePlacementDecision decision) {
+    /** @param place the other dimension that the start comes from, or null. Then there is a decision of the pack */
+    private record NativePlacement(StructureStart start, StructurePlacementDecision decision, NativeLandStructures<?>.Place place) {
     }
 
     private record NativePlacementGroup(String structureId, int featureIndex, int step,
@@ -658,7 +681,7 @@ public final class NativeModdedStructureStage<C, P extends StructureStartPlan, O
 
     public record Options<C, P extends StructureStartPlan, O extends StructureOwnershipRecordView<O>>(
             ChunkGenerator generator, Supplier<? extends NativeModdedBiomeSource<?>> biomeSource,
-            Policy<C, P, O> policy) {
+            Policy<C, P, O> policy, NativeLandStructures<?> land) {
     }
 
     public interface Policy<C, P extends StructureStartPlan, O extends StructureOwnershipRecordView<O>>

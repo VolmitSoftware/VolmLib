@@ -90,7 +90,7 @@ public class NativeStructureRiverStartTest {
             when(policy.water(any())).thenReturn((x, z) -> x >= riverEdgeX
                     ? new StructureWaterColumn(true, true, 58, 62) : StructureWaterColumn.DRY);
             stage = new NativeBukkitStructureStage<>(new NativeBukkitStructureStage.Configuration<>(
-                    null, null, -64, policy, mock(StructureCachePolicy.class), null));
+                    null, null, -64, policy, mock(StructureCachePolicy.class), null, null));
         }
 
         private StructureStartPlan plan(boolean allowWater) {

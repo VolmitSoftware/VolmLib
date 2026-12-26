@@ -2,6 +2,7 @@ package art.arcane.volmlib.nativelib.v26_4_R1.terrain;
 
 import art.arcane.volmlib.nativelib.v26_4_R1.terrain.NativeStructureStateLifecycle;
 import art.arcane.volmlib.nativelib.v26_4_R1.terrain.NativeTerrainPipeline;
+import art.arcane.volmlib.nativelib.minecraft26_2.land.NativeLandStructures;
 import art.arcane.volmlib.nativelib.v26_4_R1.terrain.NativeStructureVolumeSource;
 import art.arcane.volmlib.nativelib.v26_4_R1.terrain.NativeImportedFeatureStage;
 import art.arcane.volmlib.nativelib.v26_4_R1.terrain.NativeBiomeSourceImpl;
@@ -119,6 +120,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.IntBinaryOperator;
 import java.util.function.Predicate;
 import art.arcane.volmlib.nativelib.terrain.structure.StructureSeaSurface;
+import art.arcane.volmlib.nativelib.terrain.structure.StructureTerrainSettings;
 import art.arcane.volmlib.nativelib.terrain.structure.StructureWaterRules;
 import art.arcane.volmlib.nativelib.terrain.structure.StructureStagePolicy;
 import art.arcane.volmlib.nativelib.terrain.structure.StructureCachePolicy;
@@ -140,6 +142,7 @@ public final class NativeBukkitStructureStage<C, D, P extends StructureStartPlan
     private final StructureStagePolicy<C, P, O> policy;
     private final StructureCachePolicy<D> cache;
     private final NamespacedKey activationKey;
+    private final NativeLandStage<?> land;
     private volatile ReachableStructureCache<D> reachableStructureCache;
     private volatile StructureStepCache structureStepCache;
 
@@ -150,6 +153,7 @@ public final class NativeBukkitStructureStage<C, D, P extends StructureStartPlan
         policy = configuration.policy();
         cache = configuration.cache();
         activationKey = configuration.activationKey();
+        land = configuration.land();
     }
 
     public void evictRuntime(int runtimeId) {
@@ -423,6 +427,16 @@ public final class NativeBukkitStructureStage<C, D, P extends StructureStartPlan
                                 && !policy.allowsFootprint(policy.current(), new Footprint(footprint.minX(), footprint.minZ(), footprint.maxX(), footprint.maxZ()))) {
                             continue;
                         }
+                        NativeLandStructures<?>.Place place = land.structures().place(start);
+                        if (place != null) {
+                            resolvedPlacements.add(new NativePlacement(start, null, place));
+                            heightmapStarts.add(start);
+                            if (place.isBent(start)) {
+                                terrainTargets.add(new NativeStructureTerrainIntegrator.TerrainTarget(structureId, start, StructureTerrainSettings.SOURCE));
+                            }
+                            vegetationTargets.add(start);
+                            continue;
+                        }
                         O ownership =
                                 NativeStructureOwnershipRecovery.resolve(
                     policy.structurePolicy(policy.current()), world.getLevel(), structureId, structure, start);
@@ -431,7 +445,7 @@ public final class NativeBukkitStructureStage<C, D, P extends StructureStartPlan
                         if (!decision.generate()) {
                             continue;
                         }
-                        resolvedPlacements.add(new NativePlacement(start, decision));
+                        resolvedPlacements.add(new NativePlacement(start, decision, null));
                         heightmapStarts.add(start);
                         terrainTargets.add(new NativeStructureTerrainIntegrator.TerrainTarget(
                                 structureId, start,
@@ -510,7 +524,7 @@ public final class NativeBukkitStructureStage<C, D, P extends StructureStartPlan
                 for (NativePlacement placement : group.placements()) {
                     try {
                         placeVanillaStructure(boundedWorld, structureManager, random, area, chunkPos,
-                                group.structureId(), placement.start(), placement.decision());
+                                group.structureId(), placement);
                     } catch (Throwable error) {
                         containStructure(error, "vanilla structure", group.structureId(), chunkPos);
                     }
@@ -596,14 +610,20 @@ public final class NativeBukkitStructureStage<C, D, P extends StructureStartPlan
 
     private void placeVanillaStructure(NativeStructureWorldgenAccess world, StructureManager structureManager,
                                        WorldgenRandom random, BoundingBox area, ChunkPos chunkPos,
-                                       String structureId, StructureStart start,
-                                       StructurePlacementDecision decision) {
+                                       String structureId, NativePlacement placement) {
         world.setCurrentlyGenerating(() -> policy.generationLabel(structureId));
+        int seaLevel = world.getSeaLevel();
         try {
+            if (placement.place() != null) {
+                world.setSeaLevel(placement.place().seaLevel());
+                placement.start().placeInChunk(world, structureManager, generator, random, area, chunkPos);
+                return;
+            }
             NativeStructurePostProcessor.place(world, structureManager, generator, random, area, chunkPos,
-                    structureId, start, decision, this::resolvePaletteBlock,
+                    structureId, placement.start(), placement.decision(), this::resolvePaletteBlock,
                     policy.surfaceHeight(policy.current()));
         } finally {
+            world.setSeaLevel(seaLevel);
             world.setCurrentlyGenerating(null);
         }
     }
@@ -688,12 +708,13 @@ public final class NativeBukkitStructureStage<C, D, P extends StructureStartPlan
 
     public record Configuration<C, D, P extends StructureStartPlan, O extends StructureOwnershipRecordView<O>>(
             ChunkGenerator generator, NativeBiomeSourceImpl biomes, int minimumY,
-            StructureStagePolicy<C, P, O> policy, StructureCachePolicy<D> cache, NamespacedKey activationKey) {
+            StructureStagePolicy<C, P, O> policy, StructureCachePolicy<D> cache, NamespacedKey activationKey, NativeLandStage<?> land) {
     }
 
     private record ReachableStructureCache<D>(D dimension, int runtimeId, Set<String> keys) {}
     private record StructureStepCache(int runtimeId, Registry<Structure> registry, List<List<Structure>> structures) {}
-    private record NativePlacement(StructureStart start, StructurePlacementDecision decision) {}
+    /** @param place the other dimension that the start comes from, or null. Then there is a decision of the pack */
+    private record NativePlacement(StructureStart start, StructurePlacementDecision decision, NativeLandStructures<?>.Place place) {}
     private record NativePlacementGroup(String structureId, int featureIndex, int step, List<NativePlacement> placements) {}
     private record NativeLocateCandidate(Holder<Structure> holder, String key) {}
     private record NativeLocateSearch<O>(Holder<Structure> holder, String structureId, StructureLocateSearchAccess<StructureStart, O> search) {}

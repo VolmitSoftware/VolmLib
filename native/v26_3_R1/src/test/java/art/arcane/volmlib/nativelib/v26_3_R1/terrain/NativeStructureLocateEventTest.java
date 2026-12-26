@@ -2,6 +2,7 @@ package art.arcane.volmlib.nativelib.v26_3_R1.terrain;
 
 import art.arcane.volmlib.nativelib.terrain.NativeBukkitGeneratorContext;
 import art.arcane.volmlib.nativelib.terrain.NativeGenerationRoute;
+import art.arcane.volmlib.nativelib.terrain.land.NativeLandPolicy;
 import art.arcane.volmlib.nativelib.terrain.structure.StructureOwnershipRecordView;
 import art.arcane.volmlib.nativelib.terrain.structure.StructureStartPlan;
 import com.mojang.datafixers.util.Pair;
@@ -173,6 +174,7 @@ public class NativeStructureLocateEventTest {
             set("runtimeLevel", level);
             set("context", context);
             set("nativeStructures", stage);
+            set("landStructures", new NativeLandStage<>(level, mock(NativeLandPolicy.class), () -> true));
             when(level.structureManager().shouldGenerateStructures()).thenReturn(true);
             when(context.generateStructures()).thenReturn(true);
             when(context.current()).thenReturn(current);

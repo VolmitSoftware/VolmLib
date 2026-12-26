@@ -14,6 +14,9 @@ public interface NativeLand {
     /** The loaded dimensions, then those of the registry, so an id can be there twice. Server thread only. */
     List<NativeLandDimension> dimensions();
 
+    /** One of {@link #dimensions()} from any thread: the loaded one, then that of the registry, empty when there is none. */
+    List<NativeLandDimension> dimensions(String id);
+
     /**
      * What a dimension of the registry would be if something else had not taken its place there, the most likely first and
      * the present one possibly among them.
@@ -36,6 +39,9 @@ public interface NativeLand {
 
     /** An entry of a datapack registry, or null when there is none with this key. */
     LandPart element(String registry, String key);
+
+    /** The datapack or mod that the file of an entry comes from, empty when no file has it. */
+    String datapack(String registry, String key);
 
     /** What a tag of any registry such as {@code block} holds, or null when there is no such tag. */
     List<String> tag(String registry, String tag);

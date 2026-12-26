@@ -55,6 +55,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.IntBinaryOperator;
 
+import art.arcane.volmlib.nativelib.minecraft26_2.land.NativeLandPlacer;
 import art.arcane.volmlib.nativelib.terrain.NativePlacementFailures;
 import art.arcane.volmlib.nativelib.terrain.NativeBlockChangeSet;
 import art.arcane.volmlib.nativelib.terrain.NativeBlockChangeSnapshot;
@@ -265,7 +266,7 @@ public final class NativeModdedImportedFeatures {
                 position -> placement.guarded()
                         && placement.protectedPosition().test(position.getX(), position.getY(), position.getZ()),
                 blockChanges);
-
+        NativeLandPlacer besideLand = NativeLandPlacer.besideLand(table.policy().land(), placementLevel, centerPos, owner);
 
         IllegalStateException placementFailure = null;
         try {
@@ -273,7 +274,7 @@ public final class NativeModdedImportedFeatures {
                 if (!table.placed().places(stepIndex) || !placement.runsStep().test(stepIndex)) {
                     continue;
                 }
-                placeStep(placementLevel, table, steps.get(stepIndex), featureRegistry, chunkBiomes, owner,
+                placeStep(placementLevel, table, steps.get(stepIndex), featureRegistry, chunkBiomes, owner, besideLand,
                         random, decorationSeed, origin, stepIndex);
             }
         } catch (Throwable error) {
@@ -311,7 +312,7 @@ public final class NativeModdedImportedFeatures {
 
     private void placeStep(WorldGenLevel level, FeatureTable table, FeatureSorter.StepFeatureData stepData,
                            Registry<PlacedFeature> featureRegistry, Set<Holder<Biome>> chunkBiomes,
-                           ChunkGenerator owner, WorldgenRandom random, long decorationSeed,
+                           ChunkGenerator owner, NativeLandPlacer besideLand, WorldgenRandom random, long decorationSeed,
                            BlockPos origin, int stepIndex) {
         IntSet stepFeatures = new IntArraySet();
         for (Holder<Biome> biome : chunkBiomes) {
@@ -338,7 +339,11 @@ public final class NativeModdedImportedFeatures {
             random.setFeatureSeed(decorationSeed, globalIndex, stepIndex);
             level.setCurrentlyGenerating(() -> describeFeature(featureRegistry, feature));
             try {
-                feature.placeWithBiomeCheck(level, owner, random, origin);
+                if (besideLand == null) {
+                    feature.placeWithBiomeCheck(level, owner, random, origin);
+                } else {
+                    besideLand.place(feature, random, origin);
+                }
             } catch (Throwable error) {
                 NativePlacementFailures.skip(error, "imported feature", describeFeature(featureRegistry, feature), origin.getX(), origin.getZ());
                 observer.failed(origin.getX() >> 4, origin.getZ() >> 4, error);

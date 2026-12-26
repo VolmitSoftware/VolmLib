@@ -6,6 +6,7 @@ import art.arcane.volmlib.nativelib.minecraft26_2.modded.NativeGeneratorContext;
 import art.arcane.volmlib.nativelib.terrain.NativeWorld;
 import art.arcane.volmlib.nativelib.minecraft26_2.modded.NativeModdedStructureStage;
 import art.arcane.volmlib.nativelib.minecraft26_2.modded.NativeModdedBiomeSource;
+import art.arcane.volmlib.nativelib.minecraft26_2.land.NativeLandFeatureStage;
 import art.arcane.volmlib.nativelib.terrain.feature.NativeFeatureTable;
 import art.arcane.volmlib.nativelib.terrain.NativeChunkWritePolicy;
 import art.arcane.volmlib.nativelib.minecraft26_2.modded.ModdedHeightmaps;
@@ -39,6 +40,7 @@ import net.minecraft.world.level.NoiseColumn;
 import net.minecraft.world.level.StructureManager;
 import net.minecraft.world.level.WorldGenLevel;
 import net.minecraft.world.level.biome.Biome;
+import net.minecraft.world.level.biome.BiomeGenerationSettings;
 import net.minecraft.world.level.biome.Climate;
 import net.minecraft.world.level.biome.BiomeManager;
 import art.arcane.volmlib.nativelib.minecraft26_2.modded.NativeBiomeResolver;
@@ -89,6 +91,8 @@ public final class NativeModdedChunkGenerator<C, P extends StructureStartPlan, O
     private final NativeModdedGeneratorPolicy<C, P, O> policy;
     private final NativeModdedBiomeSource<NativeModdedBiomePolicy<Holder<Biome>, Climate.Sampler>> structureBiomeSource;
     private final NativeModdedGeneratorPolicy.FeatureStage<C> importedFeatures;
+    private final NativeLandFeatureStage<?> landFeatures;
+    private final NativeModdedLandStage<?> landStructures;
     private final NativeModdedStructureStage<C, P, O> nativeStructures;
     private final NativeSpawnBiomeTables<C> spawnTables;
     private final NativeTerrainHeightCache terrainHeights = new NativeTerrainHeightCache();
@@ -102,15 +106,17 @@ public final class NativeModdedChunkGenerator<C, P extends StructureStartPlan, O
     }
 
     private NativeModdedChunkGenerator(Options<C, P, O> options, Components<C> components) {
-        super(components.biomes(), biome -> components.features().nativeFeatures().generationSettings(biome, components.features().currentTable()));
+        super(components.biomes(), components::generationSettings);
         this.context = options.context();
         this.codec = options.definition().codec();
         this.owner = options.owner();
         this.policy = options.policy();
         this.structureBiomeSource = components.biomes();
         this.importedFeatures = components.features();
+        this.landFeatures = components.landFeatures();
+        this.landStructures = new NativeModdedLandStage<>(policy.land());
         this.nativeStructures = new NativeModdedStructureStage<>(new NativeModdedStructureStage.Options<>(
-                this, () -> structureBiomeSource, policy.structures()));
+                this, () -> structureBiomeSource, policy.structures(), landStructures.structures()));
         this.spawnTables = new NativeSpawnBiomeTables<>(policy.spawns(), owner);
     }
 
@@ -119,7 +125,7 @@ public final class NativeModdedChunkGenerator<C, P extends StructureStartPlan, O
         NativeModdedBiomeSource<NativeModdedBiomePolicy<Holder<Biome>, Climate.Sampler>> biomes =
                 new NativeModdedBiomeSource<>(new NativeModdedBiomeSource.Options<>(
                         options.context().biomeSource(), () -> nativeServer(policy), policy::biomePolicy));
-        return new Components<>(biomes, policy.featureStage(biomes));
+        return new Components<>(biomes, policy.featureStage(biomes), new NativeLandFeatureStage<>(policy.land()));
     }
 
     public boolean hasTerrainTransformer() {
@@ -153,7 +159,9 @@ public final class NativeModdedChunkGenerator<C, P extends StructureStartPlan, O
         return world != null && ((ServerLevel) world.nativeHandle()).getChunkSource().getGenerator() == this;
     }
     public void installVolumeIndex(NativeWorld world, C context) {
-        nativeStructures.installVolumeIndex((ServerLevel) world.nativeHandle(), context);
+        ServerLevel level = (ServerLevel) world.nativeHandle();
+        landStructures.install(level, policy.land(context));
+        nativeStructures.installVolumeIndex(level, context);
     }
     public void initializeStructureState(NativeWorld world) {
         ((ServerLevel) world.nativeHandle()).getChunkSource().getGeneratorState().ensureStructuresGenerated();
@@ -168,6 +176,8 @@ public final class NativeModdedChunkGenerator<C, P extends StructureStartPlan, O
         terrainHeights.evictRuntime(runtimeId);
         structureBiomeSource.evictRuntime(runtimeId);
         spawnTables.evictRuntime(runtimeId);
+        landFeatures.evictRuntime(runtimeId);
+        landStructures.structures().evictRuntime(runtimeId);
     }
     public NativeBiomeResolver biomeResolver() {
         return new NativeBiomeResolver(structureBiomeSource::visibleResolver);
@@ -208,7 +218,7 @@ public final class NativeModdedChunkGenerator<C, P extends StructureStartPlan, O
 
     @Override
     public int getSeaLevel() {
-        return policy.seaLevel();
+        return landFeatures.seaLevel(policy.seaLevel());
     }
 
     @Override
@@ -270,9 +280,7 @@ public final class NativeModdedChunkGenerator<C, P extends StructureStartPlan, O
             HolderSet<Structure> reachable = nativeStructures.filterReachableNativeStructures(
                     level, holders, current);
             NativeStructureVanillaLocator.Candidate nativeCandidate =
-                    reachable.size() == 0 ? null
-                            : NativeStructureVanillaLocator.predict(
-                                    level, reachable, pos, radius, findUnexplored);
+                    landStructures.locate(holders, reachable, pos, radius, findUnexplored);
             return nativeStructures.findNearestStructure(
                     level, holders, pos, Math.max(0, radius), findUnexplored, current, nativeCandidate);
         }
@@ -547,6 +555,7 @@ public final class NativeModdedChunkGenerator<C, P extends StructureStartPlan, O
                 return;
             }
             importedFeatures.prepare(current);
+            landFeatures.prepare(level);
             // Vanilla's placed-feature pass, on THIS thread and never on ModdedGenPool: the FEATURES chunk
             // step writes into the eight neighbouring chunks and is not parallel-safe. Inert when
             // the biomes of the dimension declare no feature that importedFeatures lets through.
@@ -554,6 +563,7 @@ public final class NativeModdedChunkGenerator<C, P extends StructureStartPlan, O
             if (featureTable != null) {
                 importedFeatures.nativeFeatures().run(level, chunk, this, featureTable);
             }
+            landFeatures.run(level, chunk);
         }
     }
 
@@ -579,6 +589,7 @@ public final class NativeModdedChunkGenerator<C, P extends StructureStartPlan, O
             )) {
                 return;
             }
+            landStructures.publish(chunk);
             Map<Structure, StructureStart> previousStarts = new HashMap<>(chunk.getAllStarts());
             super.createStructures(registryAccess, structureState, structureManager, chunk, templateManager);
             Map<Structure, P> configuredStarts = NativeStructureStartInjector.inject(
@@ -591,7 +602,8 @@ public final class NativeModdedChunkGenerator<C, P extends StructureStartPlan, O
                             templateManager,
                             levelKey,
                             this,
-                            structureBiomeSource
+                            structureBiomeSource,
+                            landStructures::owns
                     ));
             nativeStructures.adjustGeneratedStructures(
                     registryAccess, chunk, previousStarts, configuredStarts, current, templateManager);
@@ -614,7 +626,7 @@ public final class NativeModdedChunkGenerator<C, P extends StructureStartPlan, O
              NativeGenerationLease lease = policy.lease(current, "modded_create_references");
              NativeGenerationScope ignored = policy.context(current, lease.sessionId())) {
             NativeStructureReferenceRepair.createReferences(
-                    policy.structurePolicy(current), level, structureManager, chunk);
+                    policy.structurePolicy(current), level, structureManager, chunk, landStructures::owns);
         }
     }
 
@@ -749,5 +761,11 @@ public final class NativeModdedChunkGenerator<C, P extends StructureStartPlan, O
     }
 
     private record Components<C>(NativeModdedBiomeSource<NativeModdedBiomePolicy<Holder<Biome>, Climate.Sampler>> biomes,
-                                 NativeModdedGeneratorPolicy.FeatureStage<C> features) {}
+                                 NativeModdedGeneratorPolicy.FeatureStage<C> features,
+                                 NativeLandFeatureStage<?> landFeatures) {
+        private BiomeGenerationSettings generationSettings(Holder<Biome> biome) {
+            BiomeGenerationSettings land = landFeatures.generationSettings(biome);
+            return land == null ? features.nativeFeatures().generationSettings(biome, features.currentTable()) : land;
+        }
+    }
 }

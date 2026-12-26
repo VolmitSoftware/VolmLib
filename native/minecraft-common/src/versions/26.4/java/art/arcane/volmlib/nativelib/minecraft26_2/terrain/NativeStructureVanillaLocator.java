@@ -26,6 +26,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BiPredicate;
+import java.util.function.Predicate;
 
 public final class NativeStructureVanillaLocator {
     private static final int MAX_CANDIDATE_CHECKS = 4_096;
@@ -34,13 +36,28 @@ public final class NativeStructureVanillaLocator {
     private NativeStructureVanillaLocator() {
     }
 
-    public static Candidate predict(ServerLevel level, HolderSet<Structure> holders,
-                                    BlockPos origin, int radius, boolean findUnexplored) {
+    /** The one of two candidates that is nearer, where each may be null. */
+    public static Candidate nearer(BlockPos origin, Candidate first, Candidate second) {
+        if (first == null || second == null) {
+            return first == null ? second : first;
+        }
+        return horizontalDistance(origin, second.result().getFirst()) < horizontalDistance(origin, first.result().getFirst()) ? second : first;
+    }
+
+    private static long horizontalDistance(BlockPos origin, BlockPos at) {
+        long x = (long) at.getX() - origin.getX();
+        long z = (long) at.getZ() - origin.getZ();
+        return x * x + z * z;
+    }
+
+    public static Candidate predict(Search search, HolderSet<Structure> holders,
+                             BlockPos origin, int radius, boolean findUnexplored) {
+        ServerLevel level = search.level();
         if (SharedConstants.DEBUG_DISABLE_FEATURES
                 || !level.getServer().getWorldGenSettings().options().generateStructures()) {
             return null;
         }
-        ChunkGeneratorStructureState state = level.getChunkSource().getGeneratorState();
+        ChunkGeneratorStructureState state = search.state();
         Map<StructurePlacement, Set<Holder<Structure>>> byPlacement = new LinkedHashMap<>();
         for (Holder<Structure> holder : holders) {
             for (StructurePlacement placement : state.getPlacementsForStructure(holder)) {
@@ -51,7 +68,6 @@ public final class NativeStructureVanillaLocator {
             return null;
         }
 
-        StructureManager structureManager = level.structureManager();
         SearchBudget budget = new SearchBudget();
         Candidate best = null;
         double bestDistance = Double.MAX_VALUE;
@@ -61,7 +77,7 @@ public final class NativeStructureVanillaLocator {
             StructurePlacement placement = entry.getKey();
             if (placement instanceof ConcentricRingsStructurePlacement concentric) {
                 Candidate candidate = predictConcentric(
-                        entry.getValue(), level, structureManager, origin, findUnexplored,
+                        entry.getValue(), search, origin, findUnexplored,
                         state, concentric, budget);
                 if (candidate != null) {
                     double distance = origin.distSqr(candidate.result().getFirst());
@@ -81,16 +97,14 @@ public final class NativeStructureVanillaLocator {
         if (randomPlacements.isEmpty()) {
             return best;
         }
-        int centerChunkX = SectionPos.blockToSectionCoord(origin.getX());
-        int centerChunkZ = SectionPos.blockToSectionCoord(origin.getZ());
         int searchRadius = Math.max(0, radius);
         for (int ring = 0; ring <= searchRadius; ring++) {
             boolean foundInRing = false;
             for (Map.Entry<RandomSpreadStructurePlacement, Set<Holder<Structure>>> entry
                     : randomPlacements) {
                 Candidate candidate = predictRandomSpread(
-                        entry.getValue(), level, structureManager,
-                        centerChunkX, centerChunkZ, ring, findUnexplored,
+                        entry.getValue(), search,
+                        origin, ring, findUnexplored,
                         state.getLevelSeed(), entry.getKey(), budget);
                 if (candidate == null) {
                     if (budget.exhausted) {
@@ -113,8 +127,7 @@ public final class NativeStructureVanillaLocator {
     }
 
     private static Candidate predictConcentric(Set<Holder<Structure>> holders,
-                                                ServerLevel level,
-                                                StructureManager structureManager,
+                                                Search search,
                                                 BlockPos origin,
                                                 boolean findUnexplored,
                                                 ChunkGeneratorStructureState state,
@@ -135,11 +148,11 @@ public final class NativeStructureVanillaLocator {
                     32,
                     SectionPos.sectionToBlockCoord(position.z(), 8));
             double distance = locatePosition.distSqr(origin);
-            if (best != null && distance >= bestDistance) {
+            if (best != null && distance >= bestDistance || !search.canBeNearer(origin, placement, position)) {
                 continue;
             }
             Candidate candidate = predictAt(
-                    holders, level, structureManager, findUnexplored, placement, position, budget);
+                    holders, search, findUnexplored, placement, position, budget);
             if (candidate != null) {
                 best = candidate;
                 bestDistance = distance;
@@ -152,13 +165,35 @@ public final class NativeStructureVanillaLocator {
     }
 
     private static Candidate predictRandomSpread(Set<Holder<Structure>> holders,
-                                                  ServerLevel level,
-                                                  StructureManager structureManager,
-                                                  int centerChunkX, int centerChunkZ,
+                                                  Search search,
+                                                  BlockPos origin,
                                                   int ring, boolean findUnexplored,
                                                   long seed,
                                                   RandomSpreadStructurePlacement placement, SearchBudget budget) {
+        List<ChunkPos> positions = ring(origin, ring, seed, placement);
+        boolean isWorthIt = positions.stream().anyMatch(position -> search.canBeNearer(origin, placement, position));
+        for (ChunkPos position : positions) {
+            if (!budget.claimCandidate()) {
+                return null;
+            }
+            if (!isWorthIt) {
+                continue;
+            }
+            Candidate candidate = predictAt(
+                    holders, search,
+                    findUnexplored, placement, position, budget);
+            if (candidate != null || budget.exhausted) {
+                return candidate;
+            }
+        }
+        return null;
+    }
+
+    private static List<ChunkPos> ring(BlockPos origin, int ring, long seed, RandomSpreadStructurePlacement placement) {
+        int centerChunkX = SectionPos.blockToSectionCoord(origin.getX());
+        int centerChunkZ = SectionPos.blockToSectionCoord(origin.getZ());
         int spacing = placement.spacing();
+        List<ChunkPos> positions = new ArrayList<>(Math.max(1, 8 * ring));
         for (int offsetX = -ring; offsetX <= ring; offsetX++) {
             boolean edgeX = offsetX == -ring || offsetX == ring;
             for (int offsetZ = -ring; offsetZ <= ring; offsetZ++) {
@@ -166,37 +201,27 @@ public final class NativeStructureVanillaLocator {
                 if (!edgeX && !edgeZ) {
                     continue;
                 }
-                if (!budget.claimCandidate()) {
-                    return null;
-                }
-                int gridChunkX = centerChunkX + spacing * offsetX;
-                int gridChunkZ = centerChunkZ + spacing * offsetZ;
-                ChunkPos candidatePosition = placement.getPotentialStructureChunk(
-                        seed, gridChunkX, gridChunkZ);
-                Candidate candidate = predictAt(
-                        holders, level, structureManager,
-                        findUnexplored, placement, candidatePosition, budget);
-                if (candidate != null || budget.exhausted) {
-                    return candidate;
-                }
+                positions.add(placement.getPotentialStructureChunk(
+                        seed, centerChunkX + spacing * offsetX, centerChunkZ + spacing * offsetZ));
             }
         }
-        return null;
+        return positions;
     }
 
     private static Candidate predictAt(Set<Holder<Structure>> holders,
-                                       ServerLevel level,
-                                       StructureManager structureManager,
+                                       Search search,
                                        boolean findUnexplored,
                                        StructurePlacement placement,
                                        ChunkPos candidatePosition, SearchBudget budget) {
+        if (search.reaches() != null && !search.reaches().test(candidatePosition)) {
+            return null;
+        }
         for (Holder<Structure> holder : holders) {
             if (!budget.claimStructureCheck()) {
                 return null;
             }
             Structure structure = holder.value();
-            StructureCheckResult result = structureManager.checkStructurePresence(
-                    candidatePosition, structure, placement, findUnexplored);
+            StructureCheckResult result = search.check(candidatePosition, structure, placement, findUnexplored);
             if (result == StructureCheckResult.START_NOT_PRESENT) {
                 continue;
             }
@@ -207,10 +232,10 @@ public final class NativeStructureVanillaLocator {
             if (!budget.claimChunkLoad()) {
                 return null;
             }
-            ChunkAccess chunk = level.getChunk(
+            ChunkAccess chunk = search.level().getChunk(
                     candidatePosition.x(), candidatePosition.z(), ChunkStatus.STRUCTURE_STARTS);
             StructureStart start = NativeWorldgenVersion.startForStructure(
-                    structureManager, structure, chunk);
+                    search.level().structureManager(), structure, chunk);
             if (start == null
                     || findUnexplored && !start.canBeReferenced()) {
                 continue;
@@ -220,6 +245,26 @@ public final class NativeStructureVanillaLocator {
                     findUnexplored ? start : null);
         }
         return null;
+    }
+
+    /**
+     * @param state     where the structures can stand
+     * @param reaches   which chunks are worth a look, or null for all
+     * @param starts    whether one starts in a chunk, or null to ask what the world has saved and its own generator
+     * @param elsewhere what another search has found, or null. This one leaves out what is farther away
+     */
+    public record Search(ServerLevel level, ChunkGeneratorStructureState state, Predicate<ChunkPos> reaches, BiPredicate<ChunkPos, Structure> starts, Candidate elsewhere) {
+        private boolean canBeNearer(BlockPos origin, StructurePlacement placement, ChunkPos chunk) {
+            return elsewhere == null || horizontalDistance(origin, placement.getLocatePos(chunk)) <= horizontalDistance(origin, elsewhere.result().getFirst());
+        }
+
+        private StructureCheckResult check(ChunkPos chunk, Structure structure, StructurePlacement placement, boolean findUnexplored) {
+            if (starts == null) {
+                return level.structureManager().checkStructurePresence(chunk, structure, placement, findUnexplored);
+            }
+            // Only the chunk itself knows whether a plugin cancelled the start.
+            return starts.test(chunk, structure) ? StructureCheckResult.CHUNK_LOAD_NEEDED : StructureCheckResult.START_NOT_PRESENT;
+        }
     }
 
     private static final class SearchBudget {

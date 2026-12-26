@@ -163,7 +163,11 @@ public class NativeChunkAccessImpl implements NativeChunkAccess {
     @Override
     public void flushChunkIO(World world) {
         ServerLevel level = ((CraftWorld) world).getHandle();
-        MoonriseRegionFileIO.flush(level);
+        try {
+            MoonriseRegionFileIO.flush(level);
+        } catch (NoClassDefFoundError plainBukkit) {
+            level.getChunkSource().chunkMap.synchronize(true).join();
+        }
     }
 
     @Override

@@ -1,6 +1,7 @@
 package art.arcane.volmlib.nativelib.v26_2_R1.terrain;
 
 import art.arcane.volmlib.nativelib.minecraft26_2.land.LandEncoder;
+import art.arcane.volmlib.nativelib.minecraft26_2.land.LandStems;
 import art.arcane.volmlib.nativelib.minecraft26_2.land.NativeLandGame;
 import art.arcane.volmlib.nativelib.terrain.land.NativeLandDimension;
 import art.arcane.volmlib.nativelib.terrain.land.LandFormat;
@@ -27,10 +28,25 @@ public final class NativeLandImpl implements NativeLand {
     public List<NativeLandDimension> dimensions() {
         List<NativeLandDimension> dimensions = new ArrayList<>();
         for (ServerLevel level : server.getAllLevels()) {
-            dimensions.add(new NativeLandDimension(level.dimension().identifier().toString(), level.getWorld(), level));
+            dimensions.add(loaded(level));
         }
         dimensions.addAll(encoder.dimensions());
         return dimensions;
+    }
+
+    @Override
+    public List<NativeLandDimension> dimensions(String id) {
+        List<NativeLandDimension> dimensions = new ArrayList<>();
+        ServerLevel level = LandStems.level(server, id);
+        if (level != null) {
+            dimensions.add(loaded(level));
+        }
+        dimensions.addAll(encoder.dimensions(id));
+        return dimensions;
+    }
+
+    private static NativeLandDimension loaded(ServerLevel level) {
+        return new NativeLandDimension(level.dimension().identifier().toString(), level.getWorld(), level);
     }
 
     @Override
@@ -63,6 +79,11 @@ public final class NativeLandImpl implements NativeLand {
     @Override
     public LandPart element(String registry, String key) {
         return encoder.element(registry, key);
+    }
+
+    @Override
+    public String datapack(String registry, String key) {
+        return LandEncoder.datapack(server.getResourceManager(), registry, key);
     }
 
     @Override

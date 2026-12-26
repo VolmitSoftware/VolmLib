@@ -20,6 +20,7 @@ import net.minecraft.world.level.levelgen.structure.pools.JigsawJunction;
 import net.minecraft.world.level.levelgen.structure.StructureSet;
 import net.minecraft.world.level.levelgen.structure.StructureStart;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplateManager;
+import art.arcane.volmlib.nativelib.minecraft26_2.land.NativeLandStructures;
 import art.arcane.volmlib.nativelib.terrain.structure.NativeStructureVolume;
 import art.arcane.volmlib.nativelib.terrain.structure.StructureVolumePolicy;
 import art.arcane.volmlib.nativelib.terrain.structure.StructureStartPlan;
@@ -52,6 +53,7 @@ public final class NativeStructureVolumeSource<C, P extends StructureStartPlan> 
         Bindings bindings = new Bindings(state, generator, biomeSource);
         KList<NativeStructureVolume> volumes = appendPlannedVolumes(source, bindings, registry, chunkX, chunkZ, null);
         volumes = appendVanillaVolumes(source, bindings, registry, chunkX, chunkZ, volumes);
+        volumes = appendLandVolumes(registry, new ChunkPos(chunkX, chunkZ), volumes);
         return volumes == null ? NativeStructureVolume.NONE : volumes;
     }
 
@@ -157,6 +159,20 @@ public final class NativeStructureVolumeSource<C, P extends StructureStartPlan> 
         return target;
     }
 
+    private KList<NativeStructureVolume> appendLandVolumes(Registry<Structure> registry, ChunkPos chunk, KList<NativeStructureVolume> volumes) {
+        NativeLandStructures<?> land = context.land().get();
+        KList<NativeStructureVolume> target = volumes;
+        for (StructureStart start : land == null ? List.<StructureStart>of() : land.starts(chunk)) {
+            target = target == null ? new KList<>() : target;
+            String structureId = String.valueOf(registry.getKey(start.getStructure()));
+            for (StructurePiece piece : start.getPieces()) {
+                BoundingBox box = piece.getBoundingBox();
+                target.add(new NativeStructureVolume(structureId, box.minX(), box.minY(), box.minZ(), box.maxX(), box.maxY(), box.maxZ(), null));
+            }
+        }
+        return target;
+    }
+
     private NativeStructureFactory.GenerationContext generationContext(C source, Bindings bindings) {
         return new NativeStructureFactory.GenerationContext(
                 context.registryAccess(),
@@ -231,7 +247,8 @@ public final class NativeStructureVolumeSource<C, P extends StructureStartPlan> 
             LevelHeightAccessor heightAccessor,
             Supplier<ChunkGenerator> generator,
             Supplier<BiomeSource> biomeSource,
-            Supplier<ChunkGeneratorStructureState> structureState
+            Supplier<ChunkGeneratorStructureState> structureState,
+            Supplier<NativeLandStructures<?>> land
     ) {
     }
 }

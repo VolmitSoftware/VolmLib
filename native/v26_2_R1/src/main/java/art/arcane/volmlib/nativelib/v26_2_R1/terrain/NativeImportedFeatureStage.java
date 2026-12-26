@@ -1,5 +1,6 @@
 package art.arcane.volmlib.nativelib.v26_2_R1.terrain;
 
+import art.arcane.volmlib.nativelib.minecraft26_2.land.NativeLandPlacer;
 import art.arcane.volmlib.nativelib.v26_2_R1.terrain.NativeStructureWorldgenAccess;
 
 import it.unimi.dsi.fastutil.ints.IntArraySet;
@@ -341,6 +342,7 @@ public final class NativeImportedFeatureStage<D> {
                 position -> placement.guarded()
                         && placement.protectedPosition().test(position.getX(), position.getY(), position.getZ()),
                 blockChanges);
+        NativeLandPlacer besideLand = NativeLandPlacer.besideLand(policy.land(), placementLevel, centerPos, owner);
 
         IllegalStateException placementFailure = null;
         try {
@@ -348,7 +350,7 @@ public final class NativeImportedFeatureStage<D> {
                 if (!table.placed().places(stepIndex) || !placement.runsStep().test(stepIndex)) {
                     continue;
                 }
-                placeStep(placementLevel, table, steps.get(stepIndex), featureRegistry, chunkBiomes, owner,
+                placeStep(placementLevel, table, steps.get(stepIndex), featureRegistry, chunkBiomes, owner, besideLand,
                         random, decorationSeed, origin, stepIndex);
             }
         } catch (Throwable error) {
@@ -377,7 +379,7 @@ public final class NativeImportedFeatureStage<D> {
 
     private void placeStep(WorldGenLevel level, FeatureTable table, FeatureSorter.StepFeatureData stepData,
                            Registry<PlacedFeature> featureRegistry, Set<Holder<Biome>> chunkBiomes,
-                           ChunkGenerator owner, WorldgenRandom random, long decorationSeed,
+                           ChunkGenerator owner, NativeLandPlacer besideLand, WorldgenRandom random, long decorationSeed,
                            BlockPos origin, int stepIndex) {
         IntSet stepFeatures = new IntArraySet();
         for (Holder<Biome> biome : chunkBiomes) {
@@ -404,7 +406,11 @@ public final class NativeImportedFeatureStage<D> {
             random.setFeatureSeed(decorationSeed, globalIndex, stepIndex);
             level.setCurrentlyGenerating(() -> describeFeature(featureRegistry, feature));
             try {
-                feature.placeWithBiomeCheck(level, owner, random, origin);
+                if (besideLand == null) {
+                    feature.placeWithBiomeCheck(level, owner, random, origin);
+                } else {
+                    besideLand.place(feature, random, origin);
+                }
             } catch (Throwable error) {
                 NativePlacementFailures.skip(error, "imported feature", describeFeature(featureRegistry, feature), origin.getX(), origin.getZ());
             }

@@ -19,6 +19,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.resources.RegistryDataLoader;
 import net.minecraft.resources.RegistryOps;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.level.biome.Biome;
@@ -119,6 +120,16 @@ public final class LandEncoder {
     /** The dimensions as the registry has them, whether or not a level of them is loaded. */
     public List<NativeLandDimension> dimensions() {
         return LandStems.registered(this);
+    }
+
+    public List<NativeLandDimension> dimensions(String id) {
+        return dimensions().stream().filter(dimension -> dimension.id().equals(id)).toList();
+    }
+
+    /** The pack that has the file of an entry, empty when none has. */
+    public static String datapack(ResourceManager datapacks, String registry, String key) {
+        return datapacks.getResource(Identifier.parse(key).withPath(path -> registry + '/' + path + ".json"))
+                .map(Resource::sourcePackId).orElse("");
     }
 
     /**

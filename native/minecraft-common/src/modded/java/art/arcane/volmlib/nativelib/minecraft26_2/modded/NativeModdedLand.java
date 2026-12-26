@@ -54,10 +54,25 @@ public final class NativeModdedLand implements NativeLand {
     public List<NativeLandDimension> dimensions() {
         List<NativeLandDimension> dimensions = new ArrayList<>();
         for (ServerLevel level : server.getAllLevels()) {
-            dimensions.add(new NativeLandDimension(level.dimension().identifier().toString(), new ModdedPlatformWorld(level), level));
+            dimensions.add(loaded(level));
         }
         dimensions.addAll(encoder.dimensions());
         return dimensions;
+    }
+
+    @Override
+    public List<NativeLandDimension> dimensions(String id) {
+        List<NativeLandDimension> dimensions = new ArrayList<>();
+        ServerLevel level = LandStems.level(server, id);
+        if (level != null) {
+            dimensions.add(loaded(level));
+        }
+        dimensions.addAll(encoder.dimensions(id));
+        return dimensions;
+    }
+
+    private static NativeLandDimension loaded(ServerLevel level) {
+        return new NativeLandDimension(level.dimension().identifier().toString(), new ModdedPlatformWorld(level), level);
     }
 
     @Override
@@ -92,6 +107,11 @@ public final class NativeModdedLand implements NativeLand {
     @Override
     public LandPart element(String registry, String key) {
         return encoder.element(registry, key);
+    }
+
+    @Override
+    public String datapack(String registry, String key) {
+        return LandEncoder.datapack(server.getResourceManager(), registry, key);
     }
 
     @Override

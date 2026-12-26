@@ -77,6 +77,7 @@ public final class ModdedNativeStructureWorldgenAccess implements WorldGenLevel,
     private final Long2LongOpenHashMap terrainHeights;
     private final Long2ObjectOpenHashMap<ChunkAccess> outsideChunks;
     private final NativeBlockChangeSet blockChanges;
+    private int seaLevel;
 
     private ModdedNativeStructureWorldgenAccess(WorldGenLevel delegate, Boundary boundary) {
         this.delegate = Objects.requireNonNull(delegate, "Native structure world access requires a delegate");
@@ -107,6 +108,7 @@ public final class ModdedNativeStructureWorldgenAccess implements WorldGenLevel,
         this.outsideChunks = new Long2ObjectOpenHashMap<>();
         this.blockChanges = Objects.requireNonNull(
                 boundary.blockChanges(), "World access requires a block change set");
+        this.seaLevel = delegate.getSeaLevel();
     }
 
     public static ModdedNativeStructureWorldgenAccess create(WorldGenLevel delegate, ChunkPos generationCenter,
@@ -290,7 +292,12 @@ public final class ModdedNativeStructureWorldgenAccess implements WorldGenLevel,
 
     @Override
     public int getSeaLevel() {
-        return delegate.getSeaLevel();
+        return seaLevel;
+    }
+
+    /** Gives what is placed next another sea level than the world's own, which structures of other dimensions need. */
+    void setSeaLevel(int seaLevel) {
+        this.seaLevel = seaLevel;
     }
 
     @Override

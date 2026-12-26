@@ -206,7 +206,8 @@ public class NativeStructureVanillaLocatorBudgetTest {
         }
 
         private NativeStructureVanillaLocator.Candidate locate(int radius) {
-            return NativeStructureVanillaLocator.predict(level, HolderSet.direct(holders), BlockPos.ZERO, radius, true);
+            return NativeStructureVanillaLocator.predict(new NativeStructureVanillaLocator.Search(level, level.getChunkSource().getGeneratorState(), null, null, null),
+                    HolderSet.direct(holders), BlockPos.ZERO, radius, true);
         }
     }
 }

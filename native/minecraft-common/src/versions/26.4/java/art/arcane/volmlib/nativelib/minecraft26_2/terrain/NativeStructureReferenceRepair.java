@@ -25,6 +25,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Predicate;
 
 public final class NativeStructureReferenceRepair {
     private static final int REFERENCE_DISTANCE_CHUNKS =
@@ -33,8 +34,9 @@ public final class NativeStructureReferenceRepair {
     private NativeStructureReferenceRepair() {
     }
 
+    /** @param land the starts of other dimensions, which no rule of the pack touches */
     public static <P extends StructureStartPlan, O extends StructureOwnershipRecordView<O>> void createReferences(StructureReferencePolicy<P, O> policy, WorldGenLevel level,
-                                        StructureManager structureManager, ChunkAccess targetChunk) {
+                                        StructureManager structureManager, ChunkAccess targetChunk, Predicate<StructureStart> land) {
         ChunkPos target = targetChunk.getPos();
         Registry<Structure> registry = level.registryAccess().lookupOrThrow(Registries.STRUCTURE);
         ServerLevel serverLevel = level.getLevel();
@@ -54,7 +56,7 @@ public final class NativeStructureReferenceRepair {
                     for (Map.Entry<Structure, StructureStart> entry : new ArrayList<>(originStarts.entrySet())) {
                         ScannedStart<O> start = scanStart(
                                 policy, serverLevel, targetChunk, registry,
-                                originChunk, entry.getKey(), entry.getValue());
+                                originChunk, entry.getKey(), entry.getValue(), land);
                         if (start != null && isTargetRelevant(policy, targetChunk, start)) {
                             starts.add(start);
                         }
@@ -89,7 +91,8 @@ public final class NativeStructureReferenceRepair {
             return requiresNaturalReference(
                     policy, target, scanned.structureKey(), structure, start);
         }
-        return NativeStructureReferenceEnvelope.contentBounds(start).intersects(
+        // Its box is wider than its pieces, as far as the ground follows them.
+        return start.getBoundingBox().intersects(
                 target.getMinBlockX(), target.getMinBlockZ(),
                 target.getMaxBlockX(), target.getMaxBlockZ());
     }
@@ -97,7 +100,7 @@ public final class NativeStructureReferenceRepair {
     private static <P extends StructureStartPlan, O extends StructureOwnershipRecordView<O>> ScannedStart<O> scanStart(
             StructureReferencePolicy<P, O> policy, ServerLevel level,
             ChunkAccess targetChunk, Registry<Structure> registry,
-            ChunkAccess originChunk, Structure structure, StructureStart start) {
+            ChunkAccess originChunk, Structure structure, StructureStart start, Predicate<StructureStart> land) {
         Identifier identifier = registry.getKey(structure);
         String structureKey = identifier == null
                 ? structure.getClass().getName() : identifier.toString();
@@ -110,6 +113,9 @@ public final class NativeStructureReferenceRepair {
             }
             invalidateStart(originChunk, structure, start, targetChunk);
             return null;
+        }
+        if (land.test(start)) {
+            return new ScannedStart<>(originChunk, structure, start, structureKey, null, false);
         }
         ChunkPos startOrigin = start.getChunkPos();
         O ownership = identifier == null ? null

@@ -8,6 +8,8 @@ import net.minecraft.core.Registry;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.world.level.dimension.LevelStem;
@@ -25,6 +27,11 @@ public final class LandStems {
     private static final String PART = "dimension";
 
     private LandStems() {
+    }
+
+    /** Null when no level of the dimension is loaded. */
+    public static ServerLevel level(MinecraftServer server, String id) {
+        return server.getLevel(ResourceKey.create(Registries.DIMENSION, Identifier.parse(id)));
     }
 
     /** A dimension that is not in the registry. Mods that prepare the registry's dimensions at the start never saw it. */

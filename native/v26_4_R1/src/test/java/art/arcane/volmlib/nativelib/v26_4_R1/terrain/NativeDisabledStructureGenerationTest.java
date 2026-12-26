@@ -31,7 +31,7 @@ public class NativeDisabledStructureGenerationTest {
         ChunkAccess chunk = mock(ChunkAccess.class);
         NativeBukkitStructureStage<Object, Object, StructureStartPlan, Ownership> stage =
                 new NativeBukkitStructureStage<>(new NativeBukkitStructureStage.Configuration<Object, Object, StructureStartPlan, Ownership>(
-                        null, null, 0, null, null, null));
+                        null, null, 0, null, null, null, null));
 
         stage.placeVanillaStructures(world, chunk, manager);
 

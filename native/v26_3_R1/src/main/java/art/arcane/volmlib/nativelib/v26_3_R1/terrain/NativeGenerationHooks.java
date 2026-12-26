@@ -19,6 +19,9 @@ import net.minecraft.world.level.ChunkPos;
 import java.util.function.LongPredicate;
 import net.minecraft.world.level.chunk.ProtoChunk;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
+import net.minecraft.world.level.levelgen.structure.StructurePiece;
+import net.minecraft.world.level.levelgen.structure.pieces.PiecesContainer;
+import net.minecraft.world.level.levelgen.structure.structures.OceanMonumentStructure;
 
 import java.util.List;
 
@@ -39,6 +42,15 @@ public final class NativeGenerationHooks {
                         .and(ElementMatchers.takesArguments(BlockPos.class))))
                 .make()
                 .load(WorldGenRegion.class.getClassLoader(), strategy);
+        keepMonumentHeights(buddy, strategy);
+    }
+
+    /** The game makes a saved ocean monument anew at the height of a normal world, wherever it was. */
+    public static void keepMonumentHeights(ByteBuddy buddy, ClassReloadingStrategy strategy) {
+        buddy.redefine(OceanMonumentStructure.class)
+                .visit(Advice.to(MonumentHeightAdvice.class).on(ElementMatchers.named("regeneratePiecesAfterLoad")))
+                .make()
+                .load(OceanMonumentStructure.class.getClassLoader(), strategy);
     }
 
     @Retention(RetentionPolicy.RUNTIME)
@@ -87,6 +99,33 @@ public final class NativeGenerationHooks {
             if (generator instanceof LongPredicate predicate
                     && generator.getClass().getName().equals(generatorClassName)) {
                 allowed = predicate.test(ChunkPos.pack(chunkX, chunkZ));
+            }
+        }
+    }
+
+    private static class MonumentHeightAdvice {
+        @Advice.OnMethodExit
+        static void exit(@Advice.Argument(2) PiecesContainer saved, @Advice.Return PiecesContainer made) {
+            if (made.pieces().isEmpty()) {
+                return;
+            }
+            StructurePiece building = made.pieces().getFirst();
+            int blocks = saved.pieces().getFirst().getBoundingBox().minY() - building.getBoundingBox().minY();
+            if (blocks == 0) {
+                return;
+            }
+            building.move(0, blocks, 0);
+            for (Field field : building.getClass().getDeclaredFields()) {
+                if (field.getType() != List.class || !field.trySetAccessible()) {
+                    continue;
+                }
+                try {
+                    for (Object room : (List<?>) field.get(building)) {
+                        ((StructurePiece) room).move(0, blocks, 0);
+                    }
+                } catch (IllegalAccessException e) {
+                    throw new IllegalStateException("Could not move the rooms of a saved ocean monument", e);
+                }
             }
         }
     }

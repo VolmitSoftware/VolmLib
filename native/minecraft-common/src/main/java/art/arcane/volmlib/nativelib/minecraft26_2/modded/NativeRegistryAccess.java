@@ -113,13 +113,17 @@ public final class NativeRegistryAccess {
     }
 
     /**
-     * Every key of a server registry by its Minecraft name, such as {@code worldgen/placed_feature}.
+     * Every key of a registry by its Minecraft name, such as {@code worldgen/placed_feature}. Registries of the game
+     * itself, such as {@code particle_type}, answer before a server exists.
      */
     public List<String> registryKeys(String name) {
         List<String> keys = new ArrayList<>();
-        HolderLookup.RegistryLookup<Object> registry = registry(ResourceKey.createRegistryKey(Identifier.parse(name)));
+        Identifier id = Identifier.parse(name);
+        HolderLookup.RegistryLookup<Object> registry = registry(ResourceKey.createRegistryKey(id));
         if (registry == null) {
-            warnings.accept(name);
+            BuiltInRegistries.REGISTRY.getOptional(id).ifPresentOrElse(
+                    builtIn -> builtIn.keySet().forEach(key -> keys.add(key.toString())),
+                    () -> warnings.accept(name));
             return keys;
         }
         registry.listElementIds().forEach(key -> keys.add(key.identifier().toString()));
