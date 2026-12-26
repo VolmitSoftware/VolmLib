@@ -3,6 +3,7 @@ package art.arcane.volmlib.util.config;
 import org.junit.Test;
 
 import java.io.IOException;
+import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -51,13 +52,15 @@ public class TomlConfigRoundTripTest {
     }
 
     @Test
-    public void curatedPolicyHidesTuningFieldsThatAllEmits() {
-        String curated = TomlCodec.toToml(new RootConfig(), "round-trip", new CuratedConfigExposePolicy());
+    public void policyHidesTheFieldsItRejects() {
+        ConfigExposePolicy policy = (String sourceTag, String path, Field field, Object value) ->
+                field == null || !field.getName().equals("statIntervalMs");
+        String toml = TomlCodec.toToml(new RootConfig(), "round-trip", policy);
 
-        assertFalse(curated.contains("statIntervalMs"));
-        assertFalse(curated.contains("advancedKnob"));
-        assertTrue(curated.contains("enabled = true"));
-        assertTrue(curated.contains("prefix = \"&7[Gloss]\""));
+        assertFalse(toml.contains("statIntervalMs"));
+        assertTrue(toml.contains("advancedKnob = 3"));
+        assertTrue(toml.contains("enabled = true"));
+        assertTrue(toml.contains("prefix = \"&7[Gloss]\""));
     }
 
     @Test
@@ -77,7 +80,6 @@ public class TomlConfigRoundTripTest {
         private String prefix = "&7[Gloss]";
         private boolean enabled = true;
         private int statIntervalMs = 250;
-        @ConfigAdvanced
         private int advancedKnob = 3;
         private List<String> aliases = new ArrayList<>(List.of("&7one", "two"));
         private Mode mode = Mode.FANCY;

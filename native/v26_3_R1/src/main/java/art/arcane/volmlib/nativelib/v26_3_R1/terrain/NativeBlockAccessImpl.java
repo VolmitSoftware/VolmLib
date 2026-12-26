@@ -1,6 +1,7 @@
 package art.arcane.volmlib.nativelib.v26_3_R1.terrain;
 
 import art.arcane.volmlib.nativelib.common.block.GroundSurvival;
+import art.arcane.volmlib.nativelib.common.item.BukkitItemCopy;
 import art.arcane.volmlib.nativelib.terrain.BiomeColor;
 import art.arcane.volmlib.nativelib.terrain.BlockProperty;
 import art.arcane.volmlib.nativelib.terrain.NativeBlockAccess;
@@ -238,7 +239,7 @@ public class NativeBlockAccessImpl extends NativeChunkAccessImpl implements Nati
                 throw new IllegalArgumentException(var5);
             }
 
-            return CraftItemStack.asBukkitCopy(s);
+            return BukkitItemCopy.of(s);
         } else {
             return itemStack;
         }

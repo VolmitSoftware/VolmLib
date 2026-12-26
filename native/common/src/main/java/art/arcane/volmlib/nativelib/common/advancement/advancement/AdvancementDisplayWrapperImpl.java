@@ -1,6 +1,7 @@
 package art.arcane.volmlib.nativelib.common.advancement.advancement;
 
 import art.arcane.volmlib.nativelib.common.advancement.Util;
+import art.arcane.volmlib.nativelib.common.item.BukkitItemCopy;
 import com.fren_gor.ultimateAdvancementAPI.nms.wrappers.advancement.AdvancementDisplayWrapper;
 import com.fren_gor.ultimateAdvancementAPI.nms.wrappers.advancement.AdvancementFrameTypeWrapper;
 import net.md_5.bungee.api.chat.BaseComponent;
@@ -30,14 +31,6 @@ public class AdvancementDisplayWrapperImpl extends AdvancementDisplayWrapper {
     private static final MethodHandle HIDDEN = accessor("hidden", "isHidden", boolean.class);
     private static final MethodHandle SET_LOCATION = locationSetter();
 
-    /**
-     * CraftItemStack.asBukkitCopy takes the NMS ItemStack on 26.1.x; on 26.2+ that
-     * overload is private and the public one takes ItemInstance (an ItemStack
-     * supertype there). Probed once and cached; both parameter classes exist on both
-     * versions, so the probe itself always links.
-     */
-    private static volatile MethodHandle asBukkitCopy;
-
     private final DisplayInfo display;
     private final float x;
     private final float y;
@@ -64,23 +57,7 @@ public class AdvancementDisplayWrapperImpl extends AdvancementDisplayWrapper {
     @Override
     @NotNull
     public ItemStack getIcon() {
-        try {
-            MethodHandle handle = asBukkitCopy;
-            if (handle == null) {
-                MethodHandles.Lookup lookup = MethodHandles.publicLookup();
-                try {
-                    handle = lookup.findStatic(CraftItemStack.class, "asBukkitCopy",
-                            MethodType.methodType(ItemStack.class, net.minecraft.world.item.ItemInstance.class));
-                } catch (NoSuchMethodException | IllegalAccessException absent) {
-                    handle = lookup.findStatic(CraftItemStack.class, "asBukkitCopy",
-                            MethodType.methodType(ItemStack.class, net.minecraft.world.item.ItemStack.class));
-                }
-                asBukkitCopy = handle;
-            }
-            return (ItemStack) handle.invoke(((ItemStackTemplate) read(ICON)).create());
-        } catch (Throwable error) {
-            throw new IllegalStateException("Unable to copy the advancement icon.", error);
-        }
+        return BukkitItemCopy.of(((ItemStackTemplate) read(ICON)).create());
     }
 
     @Override

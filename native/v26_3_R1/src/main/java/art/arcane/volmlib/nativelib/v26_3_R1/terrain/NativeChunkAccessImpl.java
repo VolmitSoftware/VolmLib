@@ -41,19 +41,6 @@ public class NativeChunkAccessImpl implements NativeChunkAccess {
     protected final BlockData AIR = Material.AIR.createBlockData();
 
     @Override
-    public boolean forceEvictChunk(World world, int chunkX, int chunkZ) {
-        try {
-            if (!world.isChunkLoaded(chunkX, chunkZ)) {
-                return true;
-            }
-            return world.unloadChunk(chunkX, chunkZ, true);
-        } catch (Throwable e) {
-            LOG.log(Level.SEVERE, "Native chunk operation failed", e);
-            return false;
-        }
-    }
-
-    @Override
     public boolean saveAndUnloadChunk(World world, int x, int z) {
         try {
             ServerLevel level = ((CraftWorld) world).getHandle();

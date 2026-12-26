@@ -18,6 +18,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.jar.JarFile;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
@@ -26,11 +27,41 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assume.assumeFalse;
 
-/** Datapack land also runs on Spigot and CraftBukkit, which lack what Paper adds to the game. */
+/** One jar runs on Paper, Spigot and CraftBukkit, and the last two lack what Paper adds to the game. */
 public final class LandServersTest {
     private static final List<String> SERVER = List.of("net/minecraft/", "org/bukkit/", "org/spigotmc/");
     private static final String OWN = "art/arcane/";
     private static final List<String> PAPER = List.of("io/papermc/", "ca/spottedleaf/", "com/destroystokyo/", "co/aikar/");
+    /** Known calls that Spigot and CraftBukkit lack. Some sit behind a check of the server, the others fail there. */
+    private static final List<String> PAPER_ONLY = List.of(
+            "net/minecraft/server/MinecraftServer.hasFullyShutdown",
+            "net/minecraft/server/level/ServerLevel.moonrise$getChunkTaskScheduler",
+            "net/minecraft/server/level/ServerLevel.moonrise$loadChunksAsync",
+            "net/minecraft/server/level/ServerLevel.paperConfig",
+            "net/minecraft/server/level/ThreadedLevelLightEngine.starlight$serverRelightChunks",
+            "net/minecraft/world/level/WorldGenLevel.getBlockStateIfLoaded",
+            "net/minecraft/world/level/WorldGenLevel.getChunkIfLoadedImmediately",
+            "net/minecraft/world/level/WorldGenLevel.getFluidIfLoaded",
+            "net/minecraft/world/level/chunk/ChunkAccess.setNoiseBiome",
+            "net/minecraft/world/level/chunk/ChunkGenerator.createState",
+            "net/minecraft/world/level/chunk/LevelChunk.setNoiseBiome",
+            "net/minecraft/world/level/chunk/LevelChunkSection.moonrise$getTickingBlockList",
+            "net/minecraft/world/level/chunk/PalettedContainer.unpack",
+            "net/minecraft/world/level/storage/LevelStorageSource.createAccess",
+            "net/minecraft/world/level/storage/LevelStorageSource.readExistingSavedData",
+            "org/bukkit/Bukkit.isOwnedByCurrentRegion",
+            "org/bukkit/Registry.getKey",
+            "org/bukkit/craftbukkit/CraftWorld.getWorldPath",
+            "org/bukkit/craftbukkit/CraftWorld.save",
+            "org/bukkit/craftbukkit/block/data/CraftBlockData.createData",
+            "org/bukkit/craftbukkit/entity/CraftPlayer.clearActivePotionEffects",
+            "org/bukkit/craftbukkit/generator/structure/CraftStructure.bukkitToMinecraftHolder",
+            "org/bukkit/craftbukkit/generator/structure/CraftStructure.minecraftHolderToBukkit",
+            "org/bukkit/craftbukkit/util/CraftLocation.toBlockPos",
+            "org/bukkit/craftbukkit/util/CraftLocation.toBukkit",
+            "org/spigotmc/SpigotWorldConfig.flyingMonsterActivationRange",
+            "org/spigotmc/SpigotWorldConfig.villagerActivationRange",
+            "org/spigotmc/SpigotWorldConfig.waterActivationRange");
     private static final int FIELD = 9;
     private static final int METHOD = 10;
     private static final int INTERFACE_METHOD = 11;
@@ -39,7 +70,7 @@ public final class LandServersTest {
     @Test
     public void onlyNestedClassesForPaperNameItsPackages() throws IOException {
         List<String> found = new ArrayList<>();
-        for (ClassReader type : land()) {
+        for (ClassReader type : classes(LandServersTest::isLand)) {
             references(type).stream().filter(reference -> isIn(PAPER, reference.owner)).forEach(reference -> found.add(type.getClassName() + ": " + reference));
         }
         assertEquals(List.of(), found);
@@ -48,6 +79,17 @@ public final class LandServersTest {
     /** Needs the servers that BuildTools puts into the local Maven repository. */
     @Test
     public void spigotAndCraftBukkitHaveWhatLandUses() throws IOException {
+        assertEquals(List.of(), missing(classes(LandServersTest::isLand)));
+    }
+
+    /** The compiler sees Paper alone, so a method that only Paper has fails when the game runs it on Spigot. */
+    @Test
+    public void spigotAndCraftBukkitHaveWhatTheModuleUses() throws IOException {
+        List<String> missing = missing(classes((Path file) -> file.getFileName().toString().endsWith(".class")));
+        assertEquals(List.of(), missing.stream().filter((String reference) -> PAPER_ONLY.stream().noneMatch(reference::contains)).toList());
+    }
+
+    private static List<String> missing(List<ClassReader> types) throws IOException {
         List<String> versions = new ArrayList<>();
         List<String> missing = new ArrayList<>();
         for (String version : System.getProperty("volmlib.land.versions").split(",")) {
@@ -57,7 +99,7 @@ public final class LandServersTest {
             }
             versions.add(version);
             try (Server server = new Server(jars)) {
-                for (ClassReader type : land()) {
+                for (ClassReader type : types) {
                     for (Reference reference : references(type)) {
                         if (!server.has(reference)) {
                             missing.add(version + " for " + type.getClassName() + ": " + reference);
@@ -67,11 +109,11 @@ public final class LandServersTest {
             }
         }
         assumeFalse("No server of " + System.getProperty("volmlib.land.versions") + " here", versions.isEmpty());
-        assertEquals(List.of(), missing);
+        return missing;
     }
 
-    private static List<ClassReader> land() throws IOException {
-        List<ClassReader> land = new ArrayList<>();
+    private static List<ClassReader> classes(Predicate<Path> wanted) throws IOException {
+        List<ClassReader> classes = new ArrayList<>();
         Path root;
         try {
             root = Path.of(NativeLandStructures.class.getProtectionDomain().getCodeSource().getLocation().toURI());
@@ -79,12 +121,12 @@ public final class LandServersTest {
             throw new IOException(wrong);
         }
         try (Stream<Path> files = Files.walk(root)) {
-            for (Path file : files.filter(LandServersTest::isLand).sorted().toList()) {
-                land.add(new ClassReader(Files.readAllBytes(file)));
+            for (Path file : files.filter(wanted).sorted().toList()) {
+                classes.add(new ClassReader(Files.readAllBytes(file)));
             }
         }
-        assertFalse(land.isEmpty());
-        return land;
+        assertFalse(classes.isEmpty());
+        return classes;
     }
 
     private static boolean isLand(Path file) {

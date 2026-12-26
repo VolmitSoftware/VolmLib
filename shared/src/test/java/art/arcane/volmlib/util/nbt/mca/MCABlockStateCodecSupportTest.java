@@ -4,12 +4,9 @@ import art.arcane.volmlib.util.nbt.tag.CompoundTag;
 import art.arcane.volmlib.util.nbt.tag.StringTag;
 import org.junit.Test;
 
-import java.util.function.Function;
-
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertSame;
 
 public class MCABlockStateCodecSupportTest {
     @Test
@@ -41,12 +38,13 @@ public class MCABlockStateCodecSupportTest {
 
     @Test
     public void readsScalarAndMixedPaletteBlockStates() {
-        NBTWorldSupport.BlockStateCodec<String> lowercase = codec(MCABlockStateCodecSupport.Format.LOWERCASE);
         CompoundTag wrapped = new CompoundTag();
         wrapped.putString("", "minecraft:stone");
 
-        assertEquals("minecraft:stone", lowercase.decode(new StringTag("minecraft:stone")));
-        assertEquals("minecraft:stone", lowercase.decode(wrapped));
+        assertEquals("minecraft:stone", MCABlockStateCodecSupport.decodeBlockStateString(
+                new StringTag("minecraft:stone"), MCABlockStateCodecSupport.Format.LOWERCASE));
+        assertEquals("minecraft:stone", MCABlockStateCodecSupport.decodeBlockStateString(
+                wrapped, MCABlockStateCodecSupport.Format.LOWERCASE));
     }
 
     @Test
@@ -57,22 +55,5 @@ public class MCABlockStateCodecSupportTest {
             assertEquals("minecraft:stone", MCABlockStateCodecSupport.decodeBlockStateString(tag, format));
             assertNull(MCABlockStateCodecSupport.decodeBlockStateString(null, format));
         }
-    }
-
-    @Test
-    public void cachedCodecsKeepTheirSelectedFormat() {
-        NBTWorldSupport.BlockStateCodec<String> capitalized = codec(MCABlockStateCodecSupport.Format.CAPITALIZED);
-        NBTWorldSupport.BlockStateCodec<String> lowercase = codec(MCABlockStateCodecSupport.Format.LOWERCASE);
-
-        assertEquals("minecraft:stone", capitalized.encode("minecraft:stone").getString("Name"));
-        assertEquals("minecraft:stone", lowercase.encode("minecraft:stone").getString("id"));
-        assertSame(lowercase.encode("minecraft:stone"), lowercase.encode("minecraft:stone"));
-        assertEquals("minecraft:stone", lowercase.decode(lowercase.encode("minecraft:stone")));
-        assertEquals("minecraft:air", lowercase.decode(null));
-    }
-
-    private NBTWorldSupport.BlockStateCodec<String> codec(MCABlockStateCodecSupport.Format format) {
-        return NBTWorldSupport.blockStateCodec(new NBTWorldSupport.BlockStateCodecOptions<>(
-                Function.identity(), () -> "minecraft:air", Function.identity(), Function.identity(), format));
     }
 }

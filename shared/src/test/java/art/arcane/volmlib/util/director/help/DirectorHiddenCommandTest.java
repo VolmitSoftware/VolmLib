@@ -6,7 +6,6 @@ import art.arcane.volmlib.util.director.compat.DirectorEngineFactory;
 import art.arcane.volmlib.util.director.runtime.DirectorInvocation;
 import art.arcane.volmlib.util.director.runtime.DirectorRuntimeEngine;
 import art.arcane.volmlib.util.director.runtime.DirectorSender;
-import art.arcane.volmlib.util.director.visual.DirectorVisualCommand;
 import org.junit.Test;
 
 import java.util.List;
@@ -29,7 +28,6 @@ public class DirectorHiddenCommandTest {
         assertFalse(String.join("\n", DirectorMiniMenu.render(root, DirectorMiniMenu.Theme.reactBlue(), DirectorTextResolver.ENGLISH)).contains("version"));
         assertEquals(List.of("debug"), engine.tabComplete(new DirectorInvocation(sender, "test", List.of(""))));
         assertTrue(engine.tabComplete(new DirectorInvocation(sender, "test", List.of("ver"))).isEmpty());
-        assertEquals(1, DirectorVisualCommand.createRoot(engine).getNodes().size());
         assertTrue(DirectorMiniMenu.resolveHelp(engine, List.of("version")).isEmpty());
         assertTrue(engine.execute(new DirectorInvocation(sender, "test", List.of("version"))).isSuccess());
         assertTrue(engine.execute(new DirectorInvocation(sender, "test", List.of("v"))).isSuccess());

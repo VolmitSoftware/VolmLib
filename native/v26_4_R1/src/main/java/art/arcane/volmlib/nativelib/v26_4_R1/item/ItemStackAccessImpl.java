@@ -1,5 +1,6 @@
 package art.arcane.volmlib.nativelib.v26_4_R1.item;
 
+import art.arcane.volmlib.nativelib.common.item.BukkitItemCopy;
 import art.arcane.volmlib.nativelib.item.ItemStackAccess;
 import com.mojang.serialization.Dynamic;
 import net.minecraft.SharedConstants;
@@ -45,7 +46,7 @@ public final class ItemStackAccessImpl implements ItemStackAccess {
             if (item.isEmpty()) {
                 throw new IllegalArgumentException("Item must not be empty");
             }
-            return CraftItemStack.asBukkitCopy(item);
+            return BukkitItemCopy.of(item);
         }
     }
 }

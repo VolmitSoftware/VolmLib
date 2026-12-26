@@ -37,7 +37,6 @@ public class LooperTest {
     @Test
     public void namedSubclassIsNamedAfterItsNestingChain() {
         assertEquals("LooperTest.PacedLoop Looper", new PacedLoop().getName());
-        assertEquals("QueueExecutor Looper", new QueueExecutor().getName());
     }
 
     @Test

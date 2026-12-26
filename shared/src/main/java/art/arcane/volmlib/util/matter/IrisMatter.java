@@ -1,7 +1,6 @@
 package art.arcane.volmlib.util.matter;
 
 import art.arcane.volmlib.util.collection.KMap;
-import art.arcane.volmlib.util.matter.slices.BiomeInjectMatter;
 import art.arcane.volmlib.util.matter.slices.BlockMatter;
 import art.arcane.volmlib.util.matter.slices.BooleanMatter;
 import art.arcane.volmlib.util.matter.slices.CavernMatter;
@@ -56,7 +55,6 @@ public class IrisMatter implements Matter {
     private static SliceRegistry buildRegistry() {
         Map<Class<?>, SliceRegistration> byType = new HashMap<>();
         Map<String, SliceRegistration> byId = new HashMap<>();
-        register(byType, byId, new BiomeInjectMatter());
         if (BUKKIT_PRESENT) {
             register(byType, byId, new BlockMatter());
         }

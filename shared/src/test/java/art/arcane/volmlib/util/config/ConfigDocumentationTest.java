@@ -9,7 +9,6 @@ import java.util.Map;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
 
 public class ConfigDocumentationTest {
     @Test
@@ -43,25 +42,6 @@ public class ConfigDocumentationTest {
         assertFalse(comments("unannotatedOverrides", new LinkedHashMap<String, String>()).get(0).startsWith("Effect:"));
     }
 
-    @Test
-    public void curatedPolicyKeepsPlayerFacingSoundControlsVisible() throws Exception {
-        Field field = Fixture.class.getDeclaredField("immunitySoundVolume");
-
-        assertTrue(new CuratedConfigExposePolicy().expose("adaptation:nether-ashwalker", "", field, 0D));
-    }
-
-    @Test
-    public void curatedPolicyHidesAdvancedAndTuningFields() throws Exception {
-        CuratedConfigExposePolicy policy = new CuratedConfigExposePolicy();
-        Field advanced = Fixture.class.getDeclaredField("advancedKnob");
-        Field interval = Fixture.class.getDeclaredField("statIntervalMs");
-
-        assertFalse(policy.expose("core-config", "", advanced, 1));
-        assertFalse(policy.expose("core-config", "", interval, 250));
-        assertTrue(ConfigExposePolicy.ALL.expose("core-config", "", advanced, 1));
-        assertTrue(ConfigExposePolicy.ALL.expose("core-config", "", interval, 250));
-    }
-
     private static List<String> comments(String fieldName, Object value) throws Exception {
         Field field = Fixture.class.getDeclaredField(fieldName);
         return ConfigDocumentation.buildFieldComments("core-config", "fixture", field, value);
@@ -76,10 +56,6 @@ public class ConfigDocumentationTest {
         private boolean annotatedWithGenericImpact = false;
         private boolean unannotatedFlag = false;
         private long unannotatedCooldownMillis = 0;
-        private double immunitySoundVolume = 0;
-        @ConfigAdvanced
-        private int advancedKnob = 1;
-        private int statIntervalMs = 250;
         private Map<String, String> unannotatedOverrides = new LinkedHashMap<>();
     }
 }

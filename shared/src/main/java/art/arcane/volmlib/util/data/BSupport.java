@@ -97,10 +97,6 @@ public abstract class BSupport<P> {
         return true;
     }
 
-    protected BlockData resolveCompatBlock(String bdxf) {
-        return null;
-    }
-
     protected BlockData resolveExternalBlockData(String ix) {
         return null;
     }
@@ -510,19 +506,7 @@ public abstract class BSupport<P> {
         return getOrNull(bdxf, false);
     }
 
-    /**
-     * Resolves a block key with the historical air fallback: a key that is well formed but not registered comes back
-     * as air, not null, so this method cannot tell an unknown block from a deliberate air block. Null still comes back
-     * when resolution throws.
-     * <p>
-     * The air fallback is load bearing for world generation. {@link #get(String)} routes through
-     * {@link #resolveCompatBlock(String)}, and on Iris that hook starts by calling this method and only falls through
-     * to its legacy key rewrite table - hundreds of entries mapping keys that Minecraft renamed - when this method
-     * answers null. Returning null for an unregistered key would therefore switch that table on, and since it exists
-     * on Bukkit only, the same pack and seed would generate different blocks on Bukkit than on the modded platforms.
-     * <p>
-     * Callers that must tell absence from air use {@link #resolveOrNull(String, boolean)}.
-     */
+    /** Air for an unknown key, null only when resolution throws. {@link #resolveOrNull(String, boolean)} answers null for both. */
     public BlockData getOrNull(String bdxf, boolean warn) {
         try {
             BlockData direct = resolveDirectKey(bdxf.trim());
@@ -552,12 +536,7 @@ public abstract class BSupport<P> {
         return null;
     }
 
-    /**
-     * Resolves a block key strictly: null when nothing claims the key, never an air substitute. This is the lookup
-     * behind absence-sensitive callers - schema and pack validation, NBT round trips, and any caller that has its own
-     * fallback for an unresolved key. It does not consult {@link #resolveCompatBlock(String)}, so it stays off the
-     * generation path and cannot fork block output between platforms.
-     */
+    /** Null when nothing claims the key, never an air substitute. */
     public BlockData resolveOrNull(String bdxf, boolean warn) {
         try {
             BlockData direct = resolveDirectKey(bdxf.trim());
@@ -627,11 +606,6 @@ public abstract class BSupport<P> {
     }
 
     public BlockData get(String bdxf) {
-        BlockData compat = resolveCompatBlock(bdxf);
-        if (compat != null) {
-            return compat;
-        }
-
         return getNoCompat(bdxf);
     }
 

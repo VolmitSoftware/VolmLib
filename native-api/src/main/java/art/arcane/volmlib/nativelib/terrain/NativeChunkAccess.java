@@ -6,8 +6,6 @@ import org.bukkit.World;
 
 @NativeBinding("terrain.NativeChunkAccessImpl")
 public interface NativeChunkAccess {
-    boolean forceEvictChunk(World world, int chunkX, int chunkZ);
-
     boolean saveAndUnloadChunk(World world, int chunkX, int chunkZ);
 
     /**

@@ -250,7 +250,6 @@
         "org/gradle/",
         "art/arcane/iris/modded/localization/",
         "art/arcane/iris/world/lifecycle/CapabilitySnapshot$Testing",
-        "art/arcane/volmlib/util/math/MathHelper",
         "com/googlecode/pngtastic/"
       ],
       "required_entries": [
@@ -271,15 +270,12 @@
         "-keep class art.arcane.iris.platform.bukkit.nms.** { *; }",
         "-keep class art.arcane.iris.integration.** { *; }",
         "-keep class art.arcane.iris.world.history.** { *; }",
-        "-keep class art.arcane.iris.pack.IrisConverter** { *; }",
         "-keep class art.arcane.iris.pack.IrisPackBenchmarking** { *; }",
         "-keep class art.arcane.iris.world.IrisCreator** { *; }",
         "-keep class art.arcane.iris.world.IrisToolbelt** { *; }",
         "-keep class art.arcane.iris.world.IrisWorldCreator** { *; }",
         "-keep class art.arcane.iris.world.WorldCreationProgressReporter** { *; }",
         "-keep class art.arcane.iris.world.WorldMaintenance** { *; }",
-        "-keep class art.arcane.iris.studio.tree.TreePlausibilizeBatch** { *; }",
-        "-keep class art.arcane.iris.studio.tree.TreePlausibilizer** { *; }",
         "-keep class * implements art.arcane.iris.platform.bukkit.plugin.IrisService { *; }",
         "-keep class art.arcane.iris.pack.loading.** { *; }",
         "-keep class art.arcane.iris.configuration.IrisSettings** { *; }",

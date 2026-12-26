@@ -59,7 +59,6 @@ public class MatterRegistryTest {
         assertEquals("java.lang.Long", IrisMatter.getSliceId(Long.class));
         assertEquals("java.lang.String", IrisMatter.getSliceId(String.class));
         assertEquals("art.arcane.volmlib.util.matter.MatterCavern", IrisMatter.getSliceId(MatterCavern.class));
-        assertEquals("art.arcane.volmlib.util.matter.MatterBiomeInject", IrisMatter.getSliceId(MatterBiomeInject.class));
         assertEquals("art.arcane.volmlib.util.matter.MatterMarker", IrisMatter.getSliceId(MatterMarker.class));
         assertEquals("art.arcane.volmlib.util.matter.MatterStructurePOI", IrisMatter.getSliceId(MatterStructurePOI.class));
         assertEquals("art.arcane.volmlib.util.matter.MatterUpdate", IrisMatter.getSliceId(MatterUpdate.class));
