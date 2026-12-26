@@ -16,6 +16,7 @@ import net.minecraft.world.scores.Team;
 import org.bukkit.ChatColor;
 import org.bukkit.craftbukkit.entity.CraftEntity;
 import org.bukkit.craftbukkit.entity.CraftPlayer;
+import org.bukkit.craftbukkit.scoreboard.CraftScoreboard;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.HandlerList;
@@ -122,8 +123,8 @@ public final class GlowingEntities implements Listener, EntityGlow {
       glowingData = new GlowingData(entityID, teamID, color, otherFlags);
       playerData.glowingDatas.put(entityID, glowingData);
     } else {
-      if (glowingData.color != null && glowingData.color != color) {
-        removeGlowingColor(playerData, glowingData);
+      if (color == null || !glowingData.teamID.equals(teamID)) {
+        leaveGlowTeam(playerData, glowingData);
       }
       glowingData.teamID = teamID;
       glowingData.color = color;
@@ -154,9 +155,7 @@ public final class GlowingEntities implements Listener, EntityGlow {
     }
 
     sendMetadata(receiver, entityID, glowingData.otherFlags);
-    if (glowingData.color != null) {
-      removeGlowingColor(playerData, glowingData);
-    }
+    leaveGlowTeam(playerData, glowingData);
   }
 
   private void ensureEnabled() {
@@ -179,39 +178,50 @@ public final class GlowingEntities implements Listener, EntityGlow {
     sendPacket(player, new ClientboundSetEntityDataPacket(entityID, List.of(value)));
   }
 
+  /**
+   * Colours the outline through a team only the viewer knows. A target on a real team keeps that team and its colour:
+   * the client disconnects when the server removes a member from a team the client no longer has them in.
+   */
   private void setGlowingColor(PlayerData playerData, GlowingData glowingData) {
-    boolean sendCreation = false;
-    if (playerData.sentColors == null) {
-      playerData.sentColors = EnumSet.of(glowingData.color);
-      sendCreation = true;
-    } else if (playerData.sentColors.add(glowingData.color)) {
-      sendCreation = true;
-    }
-
-    TeamData teamData = getTeamData(glowingData.color);
-    if (sendCreation) {
-      sendPacket(playerData.player, ClientboundSetPlayerTeamPacket.createAddOrModifyPacket(teamData.team, true));
-    }
-    sendPacket(playerData.player,
-        ClientboundSetPlayerTeamPacket.createPlayerPacket(
-            teamData.team,
-            glowingData.teamID,
-            ClientboundSetPlayerTeamPacket.Action.ADD
-        ));
-  }
-
-  private void removeGlowingColor(PlayerData playerData, GlowingData glowingData) {
-    TeamData teamData = teams.get(glowingData.color);
-    if (teamData == null) {
+    if (realTeam(playerData.player, glowingData.teamID) != null) {
+      leaveGlowTeam(playerData, glowingData);
       return;
     }
 
-    sendPacket(playerData.player,
-        ClientboundSetPlayerTeamPacket.createPlayerPacket(
-            teamData.team,
-            glowingData.teamID,
-            ClientboundSetPlayerTeamPacket.Action.REMOVE
-        ));
+    if (playerData.sentColors == null) {
+      playerData.sentColors = EnumSet.noneOf(ChatColor.class);
+    }
+    TeamData teamData = getTeamData(glowingData.color);
+    if (playerData.sentColors.add(glowingData.color)) {
+      sendPacket(playerData.player, ClientboundSetPlayerTeamPacket.createAddOrModifyPacket(teamData.team, true));
+    }
+    sendMember(playerData.player, teamData.team, glowingData.teamID, ClientboundSetPlayerTeamPacket.Action.ADD);
+    glowingData.glowTeam = teamData.team;
+  }
+
+  private void leaveGlowTeam(PlayerData playerData, GlowingData glowingData) {
+    PlayerTeam glowTeam = glowingData.glowTeam;
+    if (glowTeam == null) {
+      return;
+    }
+
+    glowingData.glowTeam = null;
+    PlayerTeam realTeam = realTeam(playerData.player, glowingData.teamID);
+    if (realTeam != null) {
+      sendMember(playerData.player, realTeam, glowingData.teamID, ClientboundSetPlayerTeamPacket.Action.ADD);
+      return;
+    }
+    // The server may have moved the target since, and the client only accepts a removal from the current team.
+    sendMember(playerData.player, glowTeam, glowingData.teamID, ClientboundSetPlayerTeamPacket.Action.ADD);
+    sendMember(playerData.player, glowTeam, glowingData.teamID, ClientboundSetPlayerTeamPacket.Action.REMOVE);
+  }
+
+  private static PlayerTeam realTeam(Player viewer, String member) {
+    return ((CraftScoreboard) viewer.getScoreboard()).getHandle().getPlayersTeam(member);
+  }
+
+  private void sendMember(Player viewer, PlayerTeam team, String member, ClientboundSetPlayerTeamPacket.Action action) {
+    sendPacket(viewer, ClientboundSetPlayerTeamPacket.createPlayerPacket(team, member, action));
   }
 
   private TeamData getTeamData(ChatColor color) {
@@ -258,6 +268,7 @@ public final class GlowingEntities implements Listener, EntityGlow {
     private String teamID;
     private ChatColor color;
     private byte otherFlags;
+    private PlayerTeam glowTeam;
 
     private GlowingData(int entityID, String teamID, ChatColor color, byte otherFlags) {
       this.entityID = entityID;
