@@ -17,8 +17,6 @@ gradle.projectsEvaluated {
         tasks: libraryProjects.collect { String path -> "${path}:build".toString() } + [':native-minecraft26_2-sources:build'],
         arguments: [],
         java: 25,
-        memoryMiB: 6144,
-        workers: 2,
         dependsOn: [],
         artifacts: libraryArtifacts
     ]]
@@ -36,8 +34,6 @@ gradle.projectsEvaluated {
             arguments: [],
             java: nativeProject.name == 'native-common' ? 25
                     : Integer.parseInt(nativeTargets.getProperty(nativeProject.name + '.java')),
-            memoryMiB: 6144,
-            workers: 2,
             dependsOn: [],
             artifacts: [[
                 path: relativePath(archive.archiveFile.get().asFile),

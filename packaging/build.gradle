@@ -47,6 +47,7 @@ int testForkCount = providers.gradleProperty('volmLibTestForks')
 
 tasks.named('test') {
     useJUnitPlatform()
+    inputs.file('../bump.sh').withPathSensitivity(PathSensitivity.RELATIVE)
     maxParallelForks = testForkCount
     systemProperty('junit.jupiter.execution.parallel.enabled', 'true')
     systemProperty('junit.jupiter.execution.parallel.mode.default', 'same_thread')

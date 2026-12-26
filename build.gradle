@@ -3,9 +3,14 @@ import java.time.Duration
 String configuredGroup = providers.gradleProperty('group')
     .orElse('art.arcane')
     .get()
-String configuredVersion = providers.gradleProperty('version')
-    .orElse('local-SNAPSHOT')
-    .get()
+String volmLibVersion = providers.gradleProperty('volmLibVersion').get()
+// Gradle hands -Pversion to included builds too; there it is the plugin's version.
+String configuredVersion = gradle.parent == null
+    ? providers.gradleProperty('version').getOrElse(volmLibVersion)
+    : volmLibVersion
+if (configuredVersion ==~ /\d+\.\d+\.\d+\.\d+/ && configuredVersion != volmLibVersion) {
+    throw new GradleException("-Pversion=${configuredVersion} does not match volmLibVersion=${volmLibVersion} in gradle.properties. A release tag must name the version of the commit it points to.")
+}
 
 group = configuredGroup
 version = configuredVersion
@@ -16,6 +21,10 @@ allprojects {
 
     tasks.withType(Test).configureEach {
         timeout.convention(Duration.ofMinutes(5))
+    }
+
+    tasks.withType(Jar).named { String name -> name in ['jar', 'sourcesJar', 'nativeSources'] }.configureEach {
+        manifest.attributes('Implementation-Title': "VolmLib ${project.name}".toString(), 'Implementation-Version': project.version.toString())
     }
 
     repositories {
