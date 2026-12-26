@@ -1,3 +1,5 @@
+import java.time.Duration
+
 plugins {
     id 'java-gradle-plugin'
     id 'maven-publish'
@@ -47,6 +49,7 @@ int testForkCount = providers.gradleProperty('volmLibTestForks')
 
 tasks.named('test') {
     useJUnitPlatform()
+    timeout = Duration.ofMinutes(10)
     inputs.file('../bump.sh').withPathSensitivity(PathSensitivity.RELATIVE)
     maxParallelForks = testForkCount
     systemProperty('junit.jupiter.execution.parallel.enabled', 'true')
