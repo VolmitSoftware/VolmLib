@@ -7,6 +7,7 @@ import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.border.WorldBorder;
 
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
@@ -139,6 +140,10 @@ public final class GroundSurvival {
             }
             case "getBlockEntity" -> {
                 return null;
+            }
+            // Purpur's rules for snow and cactus read their settings from the border's world, and skip them without one.
+            case "getWorldBorder" -> {
+                return new WorldBorder();
             }
             case "getMinY", "getMinBuildHeight" -> {
                 return MIN_BUILD_Y;
