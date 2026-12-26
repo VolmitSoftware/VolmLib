@@ -6,6 +6,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import com.google.gson.annotations.SerializedName;
 import art.arcane.volmlib.util.VolmLog;
+import art.arcane.volmlib.util.io.FileStamp;
 import art.arcane.volmlib.util.io.FileWatcher;
 import art.arcane.volmlib.util.io.FolderWatcher;
 import art.arcane.volmlib.util.localization.LanguageDirectory;

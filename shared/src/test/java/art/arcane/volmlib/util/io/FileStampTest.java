@@ -1,4 +1,4 @@
-package art.arcane.volmlib.util.hotload;
+package art.arcane.volmlib.util.io;
 
 import org.junit.Assume;
 import org.junit.Rule;

@@ -32,8 +32,8 @@ import java.util.function.LongSupplier;
 public class ReactiveFolder {
     public static final long HOTLOAD_COOLDOWN_MILLIS = 3_000L;
     public static final long STABILITY_WINDOW_MILLIS = 250L;
-    static final long FULL_SCAN_INTERVAL_MILLIS = 5_000L;
-    static final long CONTENT_RECONCILIATION_INTERVAL_MILLIS = 2_500L;
+    static final long FULL_SCAN_INTERVAL_MILLIS = 60_000L;
+    static final long CONTENT_RECONCILIATION_INTERVAL_MILLIS = 5_000L;
     private static final long RECONCILIATION_BYTE_BUDGET = 8L * 1024L * 1024L;
     private static final long RECONCILIATION_TIME_BUDGET_NANOS = TimeUnit.MILLISECONDS.toNanos(10L);
     static final int RECONCILIATION_FILE_BUDGET = 32;
@@ -53,6 +53,7 @@ public class ReactiveFolder {
     private final Map<File, FileState> pendingStates = new HashMap<>();
     private final Map<File, FileState> appliedStates = new HashMap<>();
     private final Map<File, FileState> reconciledStates = new HashMap<>();
+    private final Map<File, ReadFile> readFiles = new HashMap<>();
     private final Set<File> reconciliationPriority = new LinkedHashSet<>();
     private final Set<File> reconciliationCycleSeen = new HashSet<>();
     private final Deque<Path> reconciliationDirectories = new ArrayDeque<>();
@@ -107,6 +108,7 @@ public class ReactiveFolder {
         pendingStates.clear();
         appliedStates.clear();
         reconciledStates.clear();
+        readFiles.clear();
         reconciliationPriority.clear();
         reconciliationCycleSeen.clear();
         closeReconciliationCursor();
@@ -319,6 +321,7 @@ public class ReactiveFolder {
         pendingStates.clear();
         appliedStates.clear();
         reconciledStates.clear();
+        readFiles.clear();
         reconciliationPriority.clear();
         reconciliationCycleSeen.clear();
         closeReconciliationCursor();
@@ -354,7 +357,7 @@ public class ReactiveFolder {
                 break;
             }
             if (reconciliationDigest == null) {
-                File file = nextReconciliationFile(allowFullCycle);
+                File file = nextReconciliationFile(allowFullCycle, startedAt);
                 if (file == null) {
                     break;
                 }
@@ -369,6 +372,7 @@ public class ReactiveFolder {
             DigestAdvance advance = advanceDigest(reconciliationDigest, remaining);
             bytes += advance.bytesRead();
             if (advance.state() != null) {
+                readFiles.put(reconciliationDigest.file, reconciliationDigest.source);
                 queued = queueReconciledState(reconciliationDigest.file, advance.state()) || queued;
             }
             reconciliationDigest = advance.progress();
@@ -379,7 +383,7 @@ public class ReactiveFolder {
         return queued;
     }
 
-    private File nextReconciliationFile(boolean allowFullCycle) {
+    private File nextReconciliationFile(boolean allowFullCycle, long startedAt) {
         while (!reconciliationPriority.isEmpty()) {
             Iterator<File> iterator = reconciliationPriority.iterator();
             File prioritized = iterator.next();
@@ -412,11 +416,13 @@ public class ReactiveFolder {
         }
 
         int scanned = 0;
-        while (scanned < RECONCILIATION_PATH_BUDGET) {
+        while (scanned < RECONCILIATION_PATH_BUDGET
+                && (scanned == 0 || clock.getAsLong() - startedAt < RECONCILIATION_TIME_BUDGET_NANOS)) {
             if (reconciliationDirectoryIterator == null) {
                 if (reconciliationDirectories.isEmpty()) {
                     reconciliationCycleActive = false;
                     reconciliationPrimed = true;
+                    readFiles.keySet().retainAll(reconciliationCycleSeen);
                     reconciliationCycleSeen.clear();
                     scheduleNextContentReconciliation();
                     return null;
@@ -451,28 +457,43 @@ public class ReactiveFolder {
                 continue;
             }
             scanned++;
-            if (Files.isSymbolicLink(path)) {
+            BasicFileAttributes attributes;
+            try {
+                attributes = Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+            } catch (IOException | SecurityException failure) {
                 continue;
             }
             File candidate = path.toFile().getAbsoluteFile();
-            if (Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS)) {
+            if (attributes.isDirectory()) {
                 if (!isIgnored(candidate)) {
                     reconciliationDirectories.addLast(path);
                 }
                 continue;
             }
-            if (Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)
+            if (attributes.isRegularFile()
                     && !isIgnored(candidate)
                     && isWatched(candidate)
-                    && reconciliationCycleSeen.add(candidate)) {
+                    && reconciliationCycleSeen.add(candidate)
+                    && mayDifferFromLastRead(candidate)) {
                 return candidate;
             }
         }
         return null;
     }
 
+    private boolean mayDifferFromLastRead(File file) {
+        ReadFile read = readFiles.get(file);
+        if (read == null || pendingStates.containsKey(file)) {
+            return true;
+        }
+        FileStamp current = FileStamp.of(file, LinkOption.NOFOLLOW_LINKS);
+        return !current.signature().equals(read.stamp().signature())
+                || current.canHideLaterWrite(read.startedAtMillis(), System.currentTimeMillis());
+    }
+
     private DigestProgress beginDigest(File file) {
         try {
+            ReadFile source = new ReadFile(FileStamp.of(file, LinkOption.NOFOLLOW_LINKS), System.currentTimeMillis());
             BasicFileAttributes attributes = Files.readAttributes(
                     file.toPath(), BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
             if (!attributes.isRegularFile()) {
@@ -480,6 +501,7 @@ public class ReactiveFolder {
             }
             return new DigestProgress(
                     file,
+                    source,
                     attributesSignature(attributes),
                     attributes.size(),
                     0L,
@@ -530,7 +552,8 @@ public class ReactiveFolder {
             }
             if (offset < progress.size) {
                 return new DigestAdvance(
-                        new DigestProgress(progress.file, progress.signature, progress.size, offset, progress.digest),
+                        new DigestProgress(progress.file, progress.source, progress.signature, progress.size, offset,
+                                progress.digest),
                         null,
                         consumed
                 );
@@ -746,15 +769,21 @@ public class ReactiveFolder {
         }
     }
 
+    private record ReadFile(FileStamp stamp, long startedAtMillis) {
+    }
+
     private static final class DigestProgress {
         private final File file;
+        private final ReadFile source;
         private final String signature;
         private final long size;
         private final long offset;
         private final MessageDigest digest;
 
-        private DigestProgress(File file, String signature, long size, long offset, MessageDigest digest) {
+        private DigestProgress(File file, ReadFile source, String signature, long size, long offset,
+                               MessageDigest digest) {
             this.file = file;
+            this.source = source;
             this.signature = signature;
             this.size = size;
             this.offset = offset;

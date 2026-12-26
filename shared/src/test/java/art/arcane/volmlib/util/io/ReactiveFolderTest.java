@@ -1,14 +1,17 @@
 package art.arcane.volmlib.util.io;
 
 import art.arcane.volmlib.util.collection.KList;
+import org.junit.Assume;
 import org.junit.Test;
 
 import java.io.File;
 import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.Set;
@@ -460,6 +463,107 @@ public class ReactiveFolderTest {
         }
     }
 
+    @Test
+    public void anIdleFolderIsNotReadAgain() throws Exception {
+        Path directory = Files.createTempDirectory("reactive-folder-idle-test");
+        AtomicLong clock = new AtomicLong();
+        AtomicInteger hotloads = new AtomicInteger();
+        ReactiveFolder folder = null;
+        try {
+            for (int index = 0; index < 300; index++) {
+                writeOld(directory.resolve("image-" + index + ".png"), "0");
+            }
+            folder = countingFolder(directory, hotloads, clock);
+            completeReconciliation(folder);
+
+            for (int cycle = 1; cycle <= 3; cycle++) {
+                clock.addAndGet(TimeUnit.MILLISECONDS.toNanos(ReactiveFolder.CONTENT_RECONCILIATION_INTERVAL_MILLIS));
+                assertFalse(folder.check());
+                assertFalse("one check covers more files than it may read", reconciliationActive(folder));
+            }
+            assertEquals(0, hotloads.get());
+        } finally {
+            delete(folder, directory);
+        }
+    }
+
+    @Test
+    public void anEditThatKeepsSizeAndDateOfAnOldFileIsStillFound() throws Exception {
+        Assume.assumeTrue(FileSystems.getDefault().supportedFileAttributeViews().contains("unix"));
+        Path directory = Files.createTempDirectory("reactive-folder-restored-date-test");
+        AtomicLong clock = new AtomicLong();
+        AtomicInteger hotloads = new AtomicInteger();
+        ReactiveFolder folder = null;
+        try {
+            Path image = directory.resolve("logo.png");
+            writeOld(image, "1");
+            folder = countingFolder(directory, hotloads, clock);
+            completeReconciliation(folder);
+            silenceEvents(folder);
+
+            writeOld(image, "2");
+            clock.addAndGet(TimeUnit.MILLISECONDS.toNanos(ReactiveFolder.CONTENT_RECONCILIATION_INTERVAL_MILLIS));
+            assertFalse(folder.check());
+            clock.addAndGet(TimeUnit.MILLISECONDS.toNanos(ReactiveFolder.STABILITY_WINDOW_MILLIS + 1L));
+
+            assertTrue(folder.check());
+            assertEquals(1, hotloads.get());
+        } finally {
+            delete(folder, directory);
+        }
+    }
+
+    @Test
+    public void aPermissionChangeDoesNotHotload() throws Exception {
+        Assume.assumeTrue(FileSystems.getDefault().supportedFileAttributeViews().contains("posix"));
+        Path directory = Files.createTempDirectory("reactive-folder-permission-test");
+        AtomicLong clock = new AtomicLong();
+        AtomicInteger hotloads = new AtomicInteger();
+        ReactiveFolder folder = null;
+        try {
+            Path image = directory.resolve("logo.png");
+            writeOld(image, "1");
+            folder = countingFolder(directory, hotloads, clock);
+            completeReconciliation(folder);
+
+            Files.setPosixFilePermissions(image, PosixFilePermissions.fromString("rw-r-----"));
+            for (int cycle = 0; cycle < 3; cycle++) {
+                clock.addAndGet(TimeUnit.MILLISECONDS.toNanos(ReactiveFolder.CONTENT_RECONCILIATION_INTERVAL_MILLIS));
+                assertFalse(folder.check());
+            }
+            assertEquals(0, hotloads.get());
+        } finally {
+            delete(folder, directory);
+        }
+    }
+
+    @Test
+    public void walkingAnIdleFolderStopsAtItsTimeBudget() throws Exception {
+        Path directory = Files.createTempDirectory("reactive-folder-walk-budget-test");
+        AtomicLong time = new AtomicLong();
+        AtomicLong step = new AtomicLong();
+        AtomicInteger hotloads = new AtomicInteger();
+        ReactiveFolder folder = null;
+        try {
+            for (int index = 0; index < 300; index++) {
+                writeOld(directory.resolve("image-" + index + ".png"), "0");
+            }
+            folder = new ReactiveFolder(directory.toFile(), (created, changed, deleted) -> hotloads.incrementAndGet(),
+                    new KList<>(""), new KList<>(), new KList<>(), () -> time.addAndGet(step.get()));
+            completeReconciliation(folder);
+
+            time.addAndGet(TimeUnit.MILLISECONDS.toNanos(ReactiveFolder.CONTENT_RECONCILIATION_INTERVAL_MILLIS));
+            step.set(TimeUnit.MILLISECONDS.toNanos(1L));
+            assertFalse(folder.check());
+            assertTrue(reconciliationActive(folder));
+
+            completeReconciliation(folder);
+            assertEquals(0, hotloads.get());
+        } finally {
+            delete(folder, directory);
+        }
+    }
+
     @Test(timeout = 8_000L)
     public void failedHotloadRetainsTheQueuedBatchForRetry() throws Exception {
         Path directory = Files.createTempDirectory("reactive-folder-retry-test");
@@ -505,6 +609,29 @@ public class ReactiveFolderTest {
                     .map(Path::toFile)
                     .forEach(File::delete);
         }
+    }
+
+    private ReactiveFolder countingFolder(Path directory, AtomicInteger hotloads, AtomicLong clock) {
+        return new ReactiveFolder(directory.toFile(), (created, changed, deleted) -> hotloads.incrementAndGet(),
+                new KList<>(""), new KList<>(), new KList<>(), clock::get);
+    }
+
+    private void writeOld(Path file, String content) throws Exception {
+        Files.writeString(file, content, StandardCharsets.UTF_8);
+        Files.setLastModifiedTime(file, FileTime.fromMillis(1_700_000_000_000L));
+    }
+
+    private void silenceEvents(ReactiveFolder folder) throws Exception {
+        Field watcherField = ReactiveFolder.class.getDeclaredField("fw");
+        watcherField.setAccessible(true);
+        ((FolderWatcher) watcherField.get(folder)).clear();
+    }
+
+    private void delete(ReactiveFolder folder, Path directory) throws Exception {
+        if (folder != null) {
+            folder.clear();
+        }
+        Files.walk(directory).sorted(Comparator.reverseOrder()).map(Path::toFile).forEach(File::delete);
     }
 
     private void completeReconciliation(ReactiveFolder folder) throws Exception {
