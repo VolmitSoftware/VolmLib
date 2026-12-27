@@ -176,6 +176,7 @@ public final class NativeBukkitStructureStage<C, D, P extends StructureStartPlan
             }
         };
         Registry<Structure> registry = level.registryAccess().lookupOrThrow(Registries.STRUCTURE);
+        Map<String, Holder<Structure>> searched = new HashMap<>();
         List<NativeLocateSearch<O>> searches = new ArrayList<>(holders.size());
         NativeStructureLocatePersistence.ProbeBudget budget = NativeStructureLocatePersistence.probeBudget();
         for (Holder<Structure> holder : holders) {
@@ -184,6 +185,7 @@ public final class NativeBukkitStructureStage<C, D, P extends StructureStartPlan
                 throw new IllegalStateException("Native structure locate received an unregistered structure holder");
             }
             String structureId = id.toString();
+            searched.put(structureId, holder);
             if (!policy.hasPlacement(current, structureId)) {
                 continue;
             }
@@ -254,6 +256,12 @@ public final class NativeBukkitStructureStage<C, D, P extends StructureStartPlan
                 selectedStart = verified;
                 selectedDistance = distance;
             }
+        }
+        Pair<BlockPos, Holder<Structure>> standIn = NativeStructureLocateResults.nearerStandIn(
+                policy, current, searched, pos, radius, findUnexplored,
+                NativeStructureLocateResults.nearest(pos, irisLocated, nativeLocated));
+        if (standIn != null) {
+            return standIn;
         }
         NativeLocateSearch<O> referenceSearch = selectedSearch;
         StructureLocateSearchAccess.Verified<StructureStart, O> referenceStart = selectedStart;
@@ -519,6 +527,8 @@ public final class NativeBukkitStructureStage<C, D, P extends StructureStartPlan
                                 group.structureId(), placement);
                     } catch (Throwable error) {
                         containStructure(error, "vanilla structure", group.structureId(), chunkPos);
+                        ChunkPos start = placement.start().getChunkPos();
+                        NativePlacementFailures.unplaced(group.structureId(), start.x(), start.z());
                     }
                 }
             }

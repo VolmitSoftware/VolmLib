@@ -24,6 +24,8 @@ public interface NativeBukkitGeneratorContext<C, D, P extends StructureStartPlan
     NativeStructureBootstrapPolicy bootstrap();
     NativeTerrainColumnPolicy columns();
     StructureStagePolicy<C, P, O> structures();
+    /** The policy that places the structures of a rewritten chunk again. */
+    StructureStagePolicy<C, P, O> replacedStructures();
     StructureCachePolicy<D> structureCache();
     StructureInjectionPolicy<P> injection();
     StructureVolumePolicy<C, P> volumes();

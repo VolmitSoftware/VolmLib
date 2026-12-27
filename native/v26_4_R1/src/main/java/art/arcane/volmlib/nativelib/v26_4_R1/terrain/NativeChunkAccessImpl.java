@@ -1,7 +1,9 @@
 package art.arcane.volmlib.nativelib.v26_4_R1.terrain;
 
 import art.arcane.volmlib.nativelib.terrain.NativeChunkAccess;
+import art.arcane.volmlib.nativelib.minecraft26_2.terrain.NativeSavedChunk;
 import art.arcane.volmlib.nativelib.terrain.NativeChunkRequest;
+import art.arcane.volmlib.nativelib.terrain.NativeSavedChunkRequest;
 import art.arcane.volmlib.util.scheduling.FoliaScheduler;
 import ca.spottedleaf.concurrentutil.util.Priority;
 import ca.spottedleaf.moonrise.patches.chunk_system.io.MoonriseRegionFileIO;
@@ -9,7 +11,9 @@ import ca.spottedleaf.moonrise.patches.chunk_system.scheduling.ChunkHolderManage
 import ca.spottedleaf.moonrise.patches.chunk_system.scheduling.ChunkTaskScheduler;
 import ca.spottedleaf.moonrise.patches.chunk_system.scheduling.NewChunkHolder;
 import ca.spottedleaf.moonrise.patches.chunk_system.ticket.ChunkSystemTicketType;
+import java.lang.reflect.Method;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -22,6 +26,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ThreadedLevelLightEngine;
 import net.minecraft.server.level.TicketType;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
@@ -37,6 +42,9 @@ import org.bukkit.craftbukkit.block.data.CraftBlockData;
 
 public class NativeChunkAccessImpl implements NativeChunkAccess {
     private static final Logger LOG = Logger.getLogger("VolmLib-Native");
+
+    /** Spigot and CraftBukkit cannot light a rewritten chunk again, so there every block has to change on its own. */
+    protected static final boolean REWRITES_CHUNKS = lightsWholeChunks(ThreadedLevelLightEngine.class);
 
     protected final BlockData AIR = Material.AIR.createBlockData();
 
@@ -76,6 +84,17 @@ public class NativeChunkAccessImpl implements NativeChunkAccess {
     @Override
     public NativeChunkRequest requestChunk(World world, int x, int z) {
         ChunkRequest request = new ChunkRequest(((CraftWorld) world).getHandle().moonrise$getChunkTaskScheduler(), x, z);
+        request.start();
+        return request;
+    }
+
+    @Override
+    public NativeSavedChunkRequest requestSavedChunk(World world, int x, int z) {
+        ServerLevel level = ((CraftWorld) world).getHandle();
+        if (!REWRITES_CHUNKS) {
+            return new VanillaRequest(new NativeSavedChunk(level, x, z));
+        }
+        SavedChunkRequest request = new SavedChunkRequest(level.moonrise$getChunkTaskScheduler(), x, z);
         request.start();
         return request;
     }
@@ -135,6 +154,76 @@ public class NativeChunkAccessImpl implements NativeChunkAccess {
         }
     }
 
+    private static final class SavedChunkRequest implements NativeSavedChunkRequest {
+        private final ChunkTaskScheduler scheduler;
+        private final int x;
+        private final int z;
+        private final Long id = ChunkRequest.IDS.getAndIncrement();
+        private final CompletableFuture<Chunk> chunk = new CompletableFuture<>();
+        private boolean held;
+        private boolean closed;
+
+        private SavedChunkRequest(ChunkTaskScheduler scheduler, int x, int z) {
+            this.scheduler = scheduler;
+            this.x = x;
+            this.z = z;
+        }
+
+        private void start() {
+            scheduler.scheduleChunkLoad(x, z, false, ChunkStatus.FULL, true, Priority.NORMAL, this::arrive);
+        }
+
+        private void arrive(ChunkAccess loaded) {
+            hold(loaded);
+            chunk.complete(loaded == null ? null : new CraftChunk((LevelChunk) loaded));
+        }
+
+        /** Paper holds the chunk itself until this has run. */
+        private synchronized void hold(ChunkAccess loaded) {
+            if (loaded != null && !closed) {
+                scheduler.chunkHolderManager.addTicketAtLevel(ChunkRequest.TYPE, x, z, ChunkHolderManager.FULL_LOADED_TICKET_LEVEL, id);
+                held = true;
+            }
+        }
+
+        @Override
+        public CompletableFuture<Chunk> chunk() {
+            return chunk;
+        }
+
+        /** Paper keeps a chunk that waits for its light. */
+        @Override
+        public CompletableFuture<?> light() {
+            return CompletableFuture.completedFuture(null);
+        }
+
+        @Override
+        public synchronized void close() {
+            closed = true;
+            if (held) {
+                held = false;
+                scheduler.chunkHolderManager.removeTicketAtLevel(ChunkRequest.TYPE, x, z, ChunkHolderManager.FULL_LOADED_TICKET_LEVEL, id);
+            }
+        }
+    }
+
+    private record VanillaRequest(NativeSavedChunk saved) implements NativeSavedChunkRequest {
+        @Override
+        public CompletableFuture<Chunk> chunk() {
+            return saved.chunk().thenApply(loaded -> loaded == null ? null : new CraftChunk(loaded));
+        }
+
+        @Override
+        public CompletableFuture<?> light() {
+            return saved.light();
+        }
+
+        @Override
+        public void close() {
+            saved.close();
+        }
+    }
+
     @Override
     public boolean pollChunkTask(World world) {
         if (FoliaScheduler.isRegionizedRuntime(Bukkit.getServer())) {
@@ -169,6 +258,9 @@ public class NativeChunkAccessImpl implements NativeChunkAccess {
 
     @Override
     public boolean clearChunkBlocks(Chunk bukkitChunk) {
+        if (!REWRITES_CHUNKS) {
+            return false;
+        }
         try {
             ServerLevel level = ((CraftWorld) bukkitChunk.getWorld()).getHandle();
             LevelChunk chunk = level.getChunk(bukkitChunk.getX(), bukkitChunk.getZ());
@@ -196,6 +288,10 @@ public class NativeChunkAccessImpl implements NativeChunkAccess {
             LOG.log(Level.SEVERE, "Native chunk operation failed", e);
             return false;
         }
+    }
+
+    static boolean lightsWholeChunks(Class<?> lightEngine) {
+        return Arrays.stream(lightEngine.getMethods()).anyMatch((Method method) -> method.getName().equals("starlight$serverRelightChunks"));
     }
 
     protected void removeBlockEntities(LevelChunk chunk) {

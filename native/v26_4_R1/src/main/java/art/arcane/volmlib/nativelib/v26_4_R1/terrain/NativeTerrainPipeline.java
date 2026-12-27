@@ -1,5 +1,6 @@
 package art.arcane.volmlib.nativelib.v26_4_R1.terrain;
 
+import art.arcane.volmlib.nativelib.minecraft26_2.terrain.NativeBiomeCells;
 import art.arcane.volmlib.nativelib.terrain.NativeGenerationLease;
 import art.arcane.volmlib.nativelib.terrain.NativeGenerationRoute;
 import art.arcane.volmlib.nativelib.terrain.NativeGenerationScope;
@@ -9,6 +10,7 @@ import art.arcane.volmlib.nativelib.terrain.NativeBlockPositionPredicate;
 import net.minecraft.core.Holder;
 import net.minecraft.server.level.WorldGenRegion;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.LevelHeightAccessor;
 import net.minecraft.world.level.StructureManager;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.state.BlockState;
@@ -56,6 +58,12 @@ public final class NativeTerrainPipeline<R extends NativeGenerationRoute> {
             protoChunk.fillNoiseBiomesFromNoise(containerFactory, resolver::biome);
             return CompletableFuture.completedFuture(protoChunk);
         }
+    }
+
+    /** The biomes of a rewritten chunk before the game gives every block one. The caller holds the scopes. */
+    NativeBiomeCells biomeCells(LevelHeightAccessor level, ChunkPos position) {
+        biomes.prepareVisibleBiomeBatch();
+        return new NativeBiomeCells(level, position, biomes.visibleResolver()::biome);
     }
 
     public CompletableFuture<ChunkAccess> buildTerrain(ChunkAccess ichunkaccess, Blender blender, RandomState randomstate, StructureManager structuremanager, WorldGenRegion carverBiomeRegion, Set<Holder<Biome>> possibleBiomes) {

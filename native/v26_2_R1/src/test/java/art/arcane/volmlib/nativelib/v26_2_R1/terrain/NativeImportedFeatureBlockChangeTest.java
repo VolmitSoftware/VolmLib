@@ -25,6 +25,7 @@ import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.ChunkGenerator;
 import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.world.level.chunk.PalettedContainerRO;
+import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.minecraft.world.level.levelgen.feature.Feature;
 import net.minecraft.world.level.levelgen.feature.ConfiguredFeature;
 import net.minecraft.world.level.levelgen.feature.configurations.NoneFeatureConfiguration;
@@ -50,6 +51,7 @@ import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -108,6 +110,15 @@ public class NativeImportedFeatureBlockChangeTest {
         assertTrue(fixture.changes.contains(DIRECT.getX(), DIRECT.getY(), DIRECT.getZ()));
         assertFalse(fixture.changes.contains(UNTOUCHED.getX(), UNTOUCHED.getY(), UNTOUCHED.getZ()));
         assertFalse(fixture.saved.contains(DIRECT));
+    }
+
+    @Test
+    public void aReplayOnlyFollowsTheChunkItReplaces() {
+        NativeBlockChangeSet.Bounds replaced = new NativeBlockChangeSet.Bounds(1, 0, 1, 0, -64, 384);
+        Fixture fixture = new Fixture(false, false);
+        fixture.stage.run(fixture.level, fixture.chunk, fixture.generator, replaced);
+
+        verify(fixture.policy).trackedBlockPositions(replaced);
     }
 
     @Test
@@ -305,6 +316,7 @@ public class NativeImportedFeatureBlockChangeTest {
             when(level.removeBlock(any(), anyBoolean())).thenReturn(true);
             when(chunk.getPos()).thenReturn(new ChunkPos(0, 0));
             when(level.getChunk(anyInt(), anyInt())).thenReturn(chunk);
+            when(level.getChunk(anyInt(), anyInt(), eq(ChunkStatus.BIOMES))).thenReturn(chunk);
             when(chunk.getSections()).thenReturn(new LevelChunkSection[]{section, section, section, section, section, section, section, section, section});
             when(section.getBiomes()).thenReturn(biomes);
             doAnswer(invocation -> {

@@ -3,17 +3,24 @@ package art.arcane.volmlib.nativelib.v26_3_R1.terrain;
 import art.arcane.volmlib.nativelib.terrain.BukkitTerrainBuffer;
 import art.arcane.volmlib.nativelib.terrain.NativeSectionVolume;
 import art.arcane.volmlib.nativelib.terrain.NativeTerrainAccess;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.Supplier;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.EntityBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.chunk.LevelChunkSection;
+import net.minecraft.world.level.chunk.status.ChunkStatus;
 import org.bukkit.Chunk;
+import org.bukkit.World;
+import org.bukkit.craftbukkit.CraftChunk;
 import org.bukkit.craftbukkit.CraftWorld;
 import org.bukkit.craftbukkit.generator.CraftChunkData;
 import org.bukkit.generator.ChunkGenerator.ChunkData;
@@ -22,8 +29,38 @@ public class NativeTerrainAccessImpl extends NativeBiomeAccessImpl implements Na
     private static final Logger LOG = Logger.getLogger("VolmLib-Native");
 
     @Override
+    public void resetBlockEntities(Chunk chunk) {
+        LevelChunk target = (LevelChunk) ((CraftChunk) chunk).getHandle(ChunkStatus.FULL);
+        List<BlockPos> positions = List.copyOf(target.getBlockEntitiesPos());
+        positions.forEach(target::removeBlockEntity);
+        for (BlockPos position : positions) {
+            target.getBlockEntity(position, LevelChunk.EntityCreationType.IMMEDIATE);
+        }
+    }
+
+    @Override
+    public Runnable rememberBiomes(Chunk chunk) {
+        return NativeSectionBiomes.remember(((CraftChunk) chunk).getHandle(ChunkStatus.FULL));
+    }
+
+    @Override
+    public CompletableFuture<ReferencedStructures> referencedStructures(Chunk chunk) {
+        return NativeReferencedStructures.read((LevelChunk) ((CraftChunk) chunk).getHandle(ChunkStatus.FULL));
+    }
+
+    @Override
+    public ReplacedGround replacedGround(World world, int chunkX, int chunkZ, Supplier<BukkitTerrainBuffer> terrain) {
+        return new NativeBukkitGround(((CraftWorld) world).getHandle(), new ChunkPos(chunkX, chunkZ), terrain);
+    }
+
+    @Override
+    public PlacedContent placeContent(ReferencedStructures structures, ReplacedSurroundings surroundings) {
+        return new NativeContentReplacement((NativeReferencedStructures) structures, surroundings).place();
+    }
+
+    @Override
     public boolean applyChunkBlocks(Chunk bukkitChunk, BukkitTerrainBuffer data) {
-        if (!(data.getChunkData() instanceof CraftChunkData chunkData)) {
+        if (!REWRITES_CHUNKS || !(data.getChunkData() instanceof CraftChunkData chunkData)) {
             return false;
         }
 

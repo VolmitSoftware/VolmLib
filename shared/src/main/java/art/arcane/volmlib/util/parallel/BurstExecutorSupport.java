@@ -1,175 +1,93 @@
 package art.arcane.volmlib.util.parallel;
 
 import art.arcane.volmlib.util.VolmLog;
-import art.arcane.volmlib.util.collection.KList;
-import lombok.Getter;
 import lombok.Setter;
 
+import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.CancellationException;
-import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.ForkJoinPool;
-import java.util.concurrent.ForkJoinWorkerThread;
-import java.util.concurrent.Future;
 import java.util.concurrent.RejectedExecutionException;
-import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
-import java.util.function.Supplier;
 
-@SuppressWarnings("ALL")
+/**
+ * Collects tasks that {@link #complete()} runs on the calling thread. Workers of the executor join in while it has room for
+ * work, so a burst on a busy machine costs no hand-over. The caller only ever waits for tasks that a worker already started.
+ */
 public class BurstExecutorSupport {
-    private final Supplier<ExecutorService> executorSource;
+    private final ExecutorService executor;
     private final Consumer<Throwable> errorHandler;
-    @Getter
-    private final KList<Future<?>> futures;
-    private final KList<ClaimedTask> claimedTasks;
+    private final List<Runnable> tasks;
     @Setter
     private boolean multicore = true;
 
     public BurstExecutorSupport(ExecutorService executor, int burstSizeEstimate) {
-        this(executor, burstSizeEstimate,
-                failure -> VolmLog.severe("BurstExecutor", "Burst task failed", failure));
+        this(executor, burstSizeEstimate, null);
     }
 
     public BurstExecutorSupport(ExecutorService executor, int burstSizeEstimate, Consumer<Throwable> errorHandler) {
-        this(() -> executor, burstSizeEstimate, errorHandler);
-    }
-
-    /**
-     * Resolves the executor per submission instead of pinning it at construction, so a burst
-     * obtained before its owning pool closed degrades to the pool's post-close fallback
-     * (inline execution) instead of throwing RejectedExecutionException at the caller.
-     */
-    public BurstExecutorSupport(Supplier<ExecutorService> executorSource, int burstSizeEstimate, Consumer<Throwable> errorHandler) {
-        this.executorSource = executorSource;
+        this.executor = executor;
         this.errorHandler = errorHandler == null
                 ? failure -> VolmLog.severe("BurstExecutor", "Burst task failed", failure)
                 : errorHandler;
-        futures = new KList<Future<?>>(burstSizeEstimate);
-        claimedTasks = new KList<ClaimedTask>(burstSizeEstimate);
+        tasks = new ArrayList<>(burstSizeEstimate);
     }
 
-    @SuppressWarnings("UnusedReturnValue")
-    public Future<?> queue(Runnable r) {
-        ExecutorService executor = executorSource.get();
-        if (shouldRunInline(executor)) {
-            r.run();
-            return CompletableFuture.completedFuture(null);
+    /** Runs all of the work like {@link #complete()}, then throws the first failure with the others suppressed. */
+    public static void runAll(ExecutorService executor, List<Runnable> work) {
+        ConcurrentLinkedQueue<Throwable> failures = new ConcurrentLinkedQueue<>();
+        new BurstExecutorSupport(executor, work.size(), failure -> failures.add(failure.getCause())).queue(work).complete();
+        Throwable first = failures.poll();
+        if (first == null) {
+            return;
         }
-
-        synchronized (futures) {
-            ClaimedTask claimed = executor instanceof ForkJoinPool ? new ClaimedTask(r) : null;
-            Future<?> c;
-            try {
-                c = executor.submit(claimed == null ? r : claimed);
-            } catch (RejectedExecutionException rejected) {
-                errorHandler.accept(rejected);
-                r.run();
-                return CompletableFuture.completedFuture(null);
+        for (Throwable other : failures) {
+            if (other != first) {
+                first.addSuppressed(other);
             }
-            futures.add(c);
-            claimedTasks.add(claimed);
-            return c;
+        }
+        if (first instanceof Error error) {
+            throw error;
+        }
+        throw first instanceof RuntimeException runtime ? runtime : new IllegalStateException(first);
+    }
+
+    /** Without multicore the task runs right here and its failure is thrown. */
+    public void queue(Runnable task) {
+        if (multicore) {
+            tasks.add(task);
+        } else {
+            task.run();
         }
     }
 
-    public BurstExecutorSupport queue(List<Runnable> r) {
-        if (shouldRunInline(executorSource.get())) {
-            for (Runnable i : new KList<>(r)) {
-                i.run();
-            }
-
-            return this;
-        }
-
-        synchronized (futures) {
-            for (Runnable i : new KList<>(r)) {
-                queue(i);
-            }
-        }
-
+    public BurstExecutorSupport queue(List<Runnable> tasks) {
+        tasks.forEach(this::queue);
         return this;
     }
 
-    public BurstExecutorSupport queue(Runnable[] r) {
-        if (shouldRunInline(executorSource.get())) {
-            for (Runnable i : new KList<>(r)) {
-                i.run();
-            }
-
-            return this;
-        }
-
-        synchronized (futures) {
-            for (Runnable i : r) {
-                queue(i);
-            }
-        }
-
-        return this;
+    public BurstExecutorSupport queue(Runnable[] tasks) {
+        return queue(List.of(tasks));
     }
 
     public void complete() {
-        if (shouldRunInline(executorSource.get())) {
+        if (tasks.isEmpty()) {
             return;
         }
-
-        List<Future<?>> queued;
-        List<ClaimedTask> claimable;
-        synchronized (futures) {
-            if (futures.isEmpty()) {
-                return;
-            }
-            queued = new KList<>(futures);
-            claimable = new KList<>(claimedTasks);
-            futures.clear();
-            claimedTasks.clear();
-        }
-
-        runUnstartedTasks(queued, claimable);
-        boolean interrupted = false;
-        try {
-            for (Future<?> future : queued) {
-                if (future == null) {
-                    continue;
-                }
-                while (true) {
-                    try {
-                        future.get();
-                        break;
-                    } catch (InterruptedException e) {
-                        interrupted = true;
-                    } catch (CancellationException e) {
-                        errorHandler.accept(e);
-                        break;
-                    } catch (ExecutionException e) {
-                        errorHandler.accept(e);
-                        break;
-                    }
-                }
-            }
-        } finally {
-            if (interrupted) {
-                Thread.currentThread().interrupt();
-            }
-        }
-    }
-
-    private void runUnstartedTasks(List<Future<?>> queued, List<ClaimedTask> claimable) {
+        Burst burst = new Burst(tasks.toArray(new Runnable[0]));
+        tasks.clear();
         boolean interrupted = Thread.interrupted();
         try {
-            for (int index = claimable.size() - 1; index >= 0; index--) {
-                ClaimedTask task = claimable.get(index);
-                if (task == null || !task.claim()) {
-                    continue;
-                }
-                queued.set(index, null);
+            burst.run();
+            while (!burst.isReleasable()) {
                 try {
-                    task.work.run();
-                } catch (Throwable failure) {
-                    errorHandler.accept(new ExecutionException(failure));
+                    ForkJoinPool.managedBlock(burst);
+                } catch (InterruptedException interruption) {
+                    interrupted = true;
                 }
             }
         } finally {
@@ -179,42 +97,51 @@ public class BurstExecutorSupport {
         }
     }
 
-    private boolean shouldRunInline(ExecutorService executor) {
-        if (!multicore) {
-            return true;
-        }
+    private final class Burst implements Runnable, ForkJoinPool.ManagedBlocker {
+        private final Runnable[] tasks;
+        private final AtomicInteger next = new AtomicInteger();
+        private final CountDownLatch unfinished;
 
-        if (!(executor instanceof ForkJoinPool)) {
-            return false;
-        }
-        ForkJoinPool pool = (ForkJoinPool) executor;
-
-        Thread thread = Thread.currentThread();
-        if (!(thread instanceof ForkJoinWorkerThread)) {
-            return false;
-        }
-        ForkJoinWorkerThread worker = (ForkJoinWorkerThread) thread;
-
-        return worker.getPool() == pool;
-    }
-
-    private static final class ClaimedTask implements Runnable {
-        private final Runnable work;
-        private final AtomicBoolean claimed = new AtomicBoolean();
-
-        private ClaimedTask(Runnable work) {
-            this.work = work;
-        }
-
-        private boolean claim() {
-            return !claimed.get() && claimed.compareAndSet(false, true);
+        private Burst(Runnable[] tasks) {
+            this.tasks = tasks;
+            unfinished = new CountDownLatch(tasks.length);
         }
 
         @Override
         public void run() {
-            if (claim()) {
-                work.run();
+            int task = next.getAndIncrement();
+            while (task < tasks.length) {
+                if (task + 1 < tasks.length && MultiBurstSupport.canHelp(executor)) {
+                    callHelper();
+                }
+                try {
+                    tasks[task].run();
+                } catch (Throwable failure) {
+                    errorHandler.accept(new ExecutionException(failure));
+                } finally {
+                    unfinished.countDown();
+                }
+                task = next.getAndIncrement();
             }
+        }
+
+        private void callHelper() {
+            try {
+                executor.execute(this);
+            } catch (RejectedExecutionException closed) {
+                // The threads that are here do the work.
+            }
+        }
+
+        @Override
+        public boolean block() throws InterruptedException {
+            unfinished.await();
+            return true;
+        }
+
+        @Override
+        public boolean isReleasable() {
+            return unfinished.getCount() == 0;
         }
     }
 }

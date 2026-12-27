@@ -27,11 +27,14 @@ import art.arcane.volmlib.util.function.NastySupplier;
 
 import java.util.function.Supplier;
 
+/**
+ * A value computed once, on first use. A loaded pack holds hundreds of thousands of these, so each locks on itself
+ * instead of keeping a lock object.
+ */
 public class AtomicCache<T> {
     private static final Object NULL_VALUE = new Object();
     private static final Logger LOG = Logger.getLogger(AtomicCache.class.getName());
     private static final Set<String> REPORTED_FAILURES = Collections.newSetFromMap(new ConcurrentHashMap<>());
-    private transient final Object initLock = new Object();
     private transient final boolean nullSupport;
     private transient volatile Object value;
     private transient volatile Throwable failure;
@@ -45,7 +48,7 @@ public class AtomicCache<T> {
     }
 
     public void reset() {
-        synchronized (initLock) {
+        synchronized (this) {
             value = null;
             failure = null;
         }
@@ -92,7 +95,7 @@ public class AtomicCache<T> {
             return unwrap(v);
         }
 
-        synchronized (initLock) {
+        synchronized (this) {
             v = value;
 
             if (v != null) {
@@ -122,7 +125,7 @@ public class AtomicCache<T> {
         }
         rethrowFailure(failure);
 
-        synchronized (initLock) {
+        synchronized (this) {
             v = value;
 
             if (v != null) {
@@ -165,7 +168,7 @@ public class AtomicCache<T> {
             return unwrap(v);
         }
 
-        synchronized (initLock) {
+        synchronized (this) {
             v = value;
 
             if (v != null) {

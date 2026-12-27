@@ -360,6 +360,30 @@
       {
         "pattern": "\\blevel\\.getMaxY\\(\\)",
         "replacement": "(level.getMaxBuildHeight() - 1)"
+      },
+      {
+        "pattern": "chunk\\.markUnsaved\\(\\)",
+        "replacement": "chunk.setUnsaved(true)"
+      },
+      {
+        "pattern": "level\\.updatePOIOnBlockStateChange\\(",
+        "replacement": "level.onBlockStateChange("
+      },
+      {
+        "pattern": "\\bpos\\.x\\(\\)",
+        "replacement": "pos.x"
+      },
+      {
+        "pattern": "\\bpos\\.z\\(\\)",
+        "replacement": "pos.z"
+      },
+      {
+        "pattern": "hasDifferentLightProperties\\(previous",
+        "replacement": "hasDifferentLightProperties(chunk, position, previous"
+      },
+      {
+        "pattern": "\\borigin\\.([xz])\\(\\)",
+        "replacement": "origin.$1"
       }
     ],
     "art/arcane/volmlib/nativelib/minecraft26_2/modded/NativeStructureInspection.java": [
@@ -846,6 +870,70 @@
       {
         "pattern": "BuiltInRegistries\\.BLOCK,",
         "replacement": "BuiltInRegistries.BLOCK.asLookup(),"
+      }
+    ],
+    "art/arcane/volmlib/nativelib/minecraft26_2/terrain/NativePrivateChunk.java": [
+      {
+        "pattern": "level\\.palettedContainerFactory\\(\\)",
+        "replacement": "level.registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.BIOME)"
+      },
+      {
+        "pattern": "section\\.copy\\(\\)",
+        "replacement": "new LevelChunkSection(section.getStates().copy(), section.getBiomes())"
+      },
+      {
+        "pattern": "setBlockState\\(BlockPos position, BlockState state, int flags\\)",
+        "replacement": "setBlockState(BlockPos position, BlockState state, boolean flags)"
+      }
+    ],
+    "art/arcane/volmlib/nativelib/minecraft26_2/terrain/NativeBiomeCells.java": [
+      {
+        "pattern": "\\blevel\\.getMinY\\(",
+        "replacement": "level.getMinBuildHeight("
+      }
+    ],
+    "art/arcane/volmlib/nativelib/minecraft26_2/terrain/NativeFeatureReplay.java": [
+      {
+        "pattern": "\\btarget\\.([xz])\\(\\)",
+        "replacement": "target.$1"
+      },
+      {
+        "pattern": "\\blevel\\.getMinY\\(",
+        "replacement": "level.getMinBuildHeight("
+      }
+    ],
+    "art/arcane/volmlib/nativelib/minecraft26_2/modded/NativeRegenerationRegion.java": [
+      {
+        "pattern": "\\bpos\\.x\\(\\)",
+        "replacement": "pos.x"
+      },
+      {
+        "pattern": "\\bpos\\.z\\(\\)",
+        "replacement": "pos.z"
+      },
+      {
+        "pattern": "level\\.palettedContainerFactory\\(\\)",
+        "replacement": "level.registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.BIOME)"
+      },
+      {
+        "pattern": "postProcessGeneration\\(level\\)",
+        "replacement": "postProcessGeneration()"
+      },
+      {
+        "pattern": "(?s)        try \\(ProblemReporter.*?\\n        \\}\\n",
+        "replacement": "        level.addWorldGenChunkEntities(EntityType.loadEntitiesRecursive(entities, level));\n"
+      },
+      {
+        "pattern": "import net\\.minecraft\\.(util\\.ProblemReporter|world\\.entity\\.MobSpawnType|world\\.level\\.storage\\.TagValueInput);\\n",
+        "replacement": ""
+      },
+      {
+        "pattern": "import (com\\.mojang\\.logging\\.LogUtils|org\\.slf4j\\.Logger);\\n",
+        "replacement": ""
+      },
+      {
+        "pattern": "    private static final Logger LOGGER = LogUtils\\.getLogger\\(\\);\\n",
+        "replacement": ""
       }
     ]
   }

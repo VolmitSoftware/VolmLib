@@ -23,6 +23,7 @@ import net.minecraft.world.level.biome.FeatureSorter;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.world.level.chunk.ChunkGenerator;
+import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.minecraft.world.level.levelgen.RandomSupport;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.WorldgenRandom;
@@ -107,6 +108,12 @@ public final class NativeImportedFeatureStage<D> {
             }
             runtimeStates.put(runtimeId, build(level, dimension));
         }
+    }
+
+    /** Whether the current dimension has a table. Only means something after {@link #prepare}. */
+    public boolean isActive() {
+        RuntimeFeatureState<D> state = currentState();
+        return state != null && state.featureTable() != null;
     }
 
     public void evictRuntime(int runtimeId) {
@@ -309,6 +316,11 @@ public final class NativeImportedFeatureStage<D> {
      * without a table.
      */
     public void run(WorldGenLevel level, ChunkAccess chunk, ChunkGenerator owner) {
+        run(level, chunk, owner, NativeStructureWorldgenAccess.changeBounds(level, chunk.getPos()));
+    }
+
+    /** @param changing the chunks whose deferred blocks follow what the features change */
+    public void run(WorldGenLevel level, ChunkAccess chunk, ChunkGenerator owner, NativeBlockChangeSet.Bounds changing) {
         RuntimeFeatureState<D> state = currentState();
         FeatureTable table = state == null ? null : state.featureTable();
         if (table == null) {
@@ -329,8 +341,7 @@ public final class NativeImportedFeatureStage<D> {
         IntBinaryOperator floorFirstFreeY = placement.stacked()
                 ? placement.floorFirstFreeY()
                 : (x, z) -> level.getHeight(Heightmap.Types.OCEAN_FLOOR_WG, x, z);
-        NativeBlockChangeSet trackedPositions = policy.trackedBlockPositions(
-                NativeStructureWorldgenAccess.changeBounds(level, centerPos));
+        NativeBlockChangeSet trackedPositions = policy.trackedBlockPositions(changing);
         NativeBlockChangeSet blockChanges = trackedPositions.isEmpty() ? NativeBlockChangeSet.disabled()
                 : NativeBlockChangeSet.create(trackedPositions.bounds());
         NativeBlockChangeSnapshot<Block> snapshot = trackedPositions.isEmpty() ? null
@@ -430,7 +441,7 @@ public final class NativeImportedFeatureStage<D> {
     ) {
         List<Holder<Biome>> collected = new ArrayList<>();
         ChunkPos.rangeClosed(sectionPos.chunk(), 1).forEach((ChunkPos chunkPos) -> {
-            ChunkAccess neighbour = level.getChunk(chunkPos.x(), chunkPos.z());
+            ChunkAccess neighbour = level.getChunk(chunkPos.x(), chunkPos.z(), ChunkStatus.BIOMES);
             LevelChunkSection[] sections = neighbour.getSections();
             for (int sectionIndex = 0; sectionIndex < sections.length; sectionIndex++) {
                 LevelChunkSection section = sections[sectionIndex];

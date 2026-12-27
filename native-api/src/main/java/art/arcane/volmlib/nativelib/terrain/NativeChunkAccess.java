@@ -25,6 +25,9 @@ public interface NativeChunkAccess {
     /** Asks for the chunk at FULL status and no more: a ticking ticket would raise its neighbours too. */
     NativeChunkRequest requestChunk(World world, int chunkX, int chunkZ);
 
+    /** Loads a finished chunk and holds it at FULL status. Never makes one, and never holds up the server. */
+    NativeSavedChunkRequest requestSavedChunk(World world, int chunkX, int chunkZ);
+
     boolean pollChunkTask(World world);
 
     void flushChunkIO(World world);

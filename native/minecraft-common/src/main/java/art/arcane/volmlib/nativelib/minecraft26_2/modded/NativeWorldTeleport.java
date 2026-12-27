@@ -32,9 +32,14 @@ public final class NativeWorldTeleport {
     }
 
     public static CompletableFuture<Boolean> teleport(NativeProtocolPlayer player, Destination destination) {
+        return teleport(player, destination, 0);
+    }
+
+    /** @param chunksAround finished chunks on every side of the destination before the player moves */
+    public static CompletableFuture<Boolean> teleport(NativeProtocolPlayer player, Destination destination, int chunksAround) {
         return teleportAsync(player == null ? null : player.player(), destination.server().server(),
                 destination.world() == null ? null : (ServerLevel) destination.world().nativeHandle(),
-                destination.x(), destination.y(), destination.z(), destination.deadlineNanos());
+                destination.x(), destination.y(), destination.z(), chunksAround, destination.deadlineNanos());
     }
 
     public record Destination(NativeModdedServer server, NativeWorld world, double x, double y, double z,
@@ -48,6 +53,7 @@ public final class NativeWorldTeleport {
             double x,
             double y,
             double z,
+            int chunksAround,
             long deadlineNanos
     ) {
         CompletableFuture<Boolean> result = new CompletableFuture<>();
@@ -78,6 +84,7 @@ public final class NativeWorldTeleport {
                 x,
                 y,
                 z,
+                chunksAround,
                 deadlineNanos,
                 timeoutSeconds));
         return result;
@@ -91,6 +98,7 @@ public final class NativeWorldTeleport {
             double x,
             double y,
             double z,
+            int chunksAround,
             long deadlineNanos,
             long timeoutSeconds
     ) {
@@ -110,8 +118,8 @@ public final class NativeWorldTeleport {
         int blockZ = ModdedTeleportBounds.blockCoordinate(z);
         ChunkPos chunkPos = new ChunkPos(blockX >> 4, blockZ >> 4);
         AABB footprint = originalPlayer.getDimensions(Pose.STANDING).makeBoundingBox(x, 0D, z);
-        int warmRadius = warmRadius(footprint, chunkPos);
-        if (footprintLoaded(level, footprint)) {
+        int warmRadius = Math.max(chunksAround, warmRadius(footprint, chunkPos));
+        if (chunksAround == 0 && footprintLoaded(level, footprint)) {
             completeTeleport(result, originalPlayer, server, level, x, y, z, blockX, blockZ, deadlineNanos, timeoutSeconds);
             return;
         }

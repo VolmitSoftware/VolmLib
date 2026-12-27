@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Random;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 public class RoundSamplesTest {
@@ -96,21 +97,49 @@ public class RoundSamplesTest {
     }
 
     @Test
-    public void aCellStandsForOnePoint() {
-        RoundSamples here = new RoundSamples();
-        RoundSamples beside = new RoundSamples();
-        here.around(-1204D, 88D, SCALE);
-        beside.around(-1190D, 70D, SCALE);
-        int shared = 0;
-        for (int a = 0; a < here.size(); a++) {
-            for (int b = 0; b < beside.size(); b++) {
-                boolean same = here.cell(a) == beside.cell(b);
-                assertEquals(same, here.x(a) == beside.x(b) && here.z(a) == beside.z(b));
-                shared += same ? 1 : 0;
+    public void theSpanHoldsEveryPointAndARowAndColumnTellItsPlace() {
+        RoundSamples samples = new RoundSamples();
+        for (double scale : new double[]{0.7D, 1D, 24D, 52D}) {
+            for (int place = 0; place < 4000; place++) {
+                double x = place * 37 % 911 * 4D - 1800D;
+                double z = place * 53 % 787 * 4D - 1500D + (place % 3 == 0 ? 29_000_000D : 0D);
+                samples.around(x, z, scale);
+                assertTrue(samples.span(x, z, scale));
+                assertEquals(samples.lastRow() - samples.firstRow() + 1L, samples.lines());
+                int index = 0;
+                for (int line = 0; line < samples.lines(); line++) {
+                    long row = samples.firstRow() + line;
+                    for (long column = samples.lineColumn(line); index < samples.lineEnd(line); index++, column++) {
+                        assertTrue(column >= samples.firstColumn() && column <= samples.lastColumn());
+                        assertEquals(samples.x(index), RoundSamples.x(row, column, scale), 0D);
+                        assertEquals(samples.z(index), RoundSamples.z(row, column, scale), 0D);
+                    }
+                }
+                assertEquals(samples.size(), index);
+                assertTrue(samples.lastRow() - samples.firstRow() <= 9L);
+                assertTrue(samples.lastColumn() - samples.firstColumn() <= 9L);
             }
         }
+        assertFalse(samples.span(1E12D, 0D, 0.1D));
+        assertFalse(samples.weigh(1E12D, 0D, 0.1D));
+    }
 
-        assertTrue("shared " + shared, shared > here.size() / 2);
+    @Test
+    public void weighingAPlaceAloneGivesTheWeightsOfItsPoints() {
+        RoundSamples placed = new RoundSamples();
+        RoundSamples weighed = new RoundSamples();
+        for (int place = 0; place < 500; place++) {
+            double x = place * 41D - 9000D;
+            double z = 700D - place * 13D;
+            placed.around(x, z, SCALE);
+            assertTrue(weighed.weigh(x, z, SCALE));
+            assertEquals(placed.size(), weighed.size());
+            assertEquals(placed.total(), weighed.total(), 0D);
+            for (int index = 0; index < placed.size(); index++) {
+                double part = 1D - (Math.pow(placed.x(index) - x, 2D) + Math.pow(placed.z(index) - z, 2D)) / Math.pow(3D * SCALE, 2D);
+                assertEquals(part * part, weighed.weight(index), 1E-9D);
+            }
+        }
     }
 
     @Test

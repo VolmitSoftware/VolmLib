@@ -24,7 +24,8 @@ import java.util.Set;
 
 public class FolderWatcher extends FileWatcher {
     private final boolean rootWatcher;
-    private final Set<Path> ancestors;
+    private final Set<Path> parentAncestors;
+    private Set<Path> ancestors;
     private final Map<WatchKey, Path> watchedDirectoryPaths = new HashMap<>();
     private final Map<Path, WatchKey> watchedDirectoryKeys = new HashMap<>();
     private final Set<File> eventOnlyFiles = new HashSet<>();
@@ -46,9 +47,7 @@ public class FolderWatcher extends FileWatcher {
     private FolderWatcher(File file, boolean rootWatcher, Set<Path> parentAncestors) {
         super(file, false, false);
         this.rootWatcher = rootWatcher;
-        Set<Path> lineage = new HashSet<>(parentAncestors);
-        lineage.add(directoryIdentity(file));
-        ancestors = Set.copyOf(lineage);
+        this.parentAncestors = parentAncestors;
         readProperties();
         deltaTracking = true;
         if (rootWatcher) {
@@ -81,14 +80,14 @@ public class FolderWatcher extends FileWatcher {
                 if (child.isDirectory() && child.getName().startsWith(".")) {
                     continue;
                 }
-                if (child.isDirectory() && ancestors.contains(directoryIdentity(child))) {
+                if (child.isDirectory() && ancestors().contains(directoryIdentity(child))) {
                     continue;
                 }
                 if (watchers.containsKey(child)) {
                     continue;
                 }
 
-                FolderWatcher watcher = new FolderWatcher(child, false, ancestors);
+                FolderWatcher watcher = new FolderWatcher(child, false, ancestors());
                 watchers.put(child, watcher);
                 if (deltaTracking) {
                     pendingCreated.add(child);
@@ -418,6 +417,16 @@ public class FolderWatcher extends FileWatcher {
             target.addIfMissing(watcher.file);
             watcher.collectKnownFiles(target);
         }
+    }
+
+    /** Resolved for folders only. Resolving every file as well takes most of the time a large tree needs. */
+    private Set<Path> ancestors() {
+        if (ancestors == null) {
+            Set<Path> lineage = new HashSet<>(parentAncestors);
+            lineage.add(directoryIdentity(file));
+            ancestors = Set.copyOf(lineage);
+        }
+        return ancestors;
     }
 
     private Path directoryIdentity(File directory) {

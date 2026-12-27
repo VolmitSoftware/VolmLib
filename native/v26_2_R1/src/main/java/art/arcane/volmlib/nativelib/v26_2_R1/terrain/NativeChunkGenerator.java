@@ -1,6 +1,7 @@
 package art.arcane.volmlib.nativelib.v26_2_R1.terrain;
 
 import art.arcane.volmlib.nativelib.common.terrain.NativeGeneratorChain;
+import art.arcane.volmlib.nativelib.terrain.NativeBlockChangeSet;
 import art.arcane.volmlib.nativelib.terrain.NativeBukkitGeneratorContext;
 import art.arcane.volmlib.nativelib.terrain.NativeBiomeSourcePolicy;
 import art.arcane.volmlib.nativelib.terrain.NativeBiomeRegistry;
@@ -24,6 +25,8 @@ import art.arcane.volmlib.nativelib.minecraft26_2.terrain.NativeStructureVolumeS
 import art.arcane.volmlib.nativelib.v26_2_R1.terrain.NativeImportedFeatureStage;
 import art.arcane.volmlib.nativelib.minecraft26_2.land.NativeLandFeatureStage;
 import art.arcane.volmlib.nativelib.minecraft26_2.land.NativeLandStructures;
+import art.arcane.volmlib.nativelib.minecraft26_2.terrain.NativeBiomeCells;
+import art.arcane.volmlib.nativelib.minecraft26_2.terrain.NativeFeatureReplay;
 import art.arcane.volmlib.nativelib.terrain.land.NativeLandPolicy;
 
 import art.arcane.volmlib.nativelib.v26_2_R1.terrain.NativeBiomeSourceImpl;
@@ -165,6 +168,7 @@ public class NativeChunkGenerator<C, D, P extends StructureStartPlan, O extends 
     private final NativeTerrainPipeline<R> terrainPipeline;
     private final NativeStructureStateLifecycle structureStateLifecycle;
     private final NativeBukkitStructureStage<C, D, P, O> nativeStructures;
+    private final NativeBukkitStructureStage<C, D, P, O> replacedStructures;
     private volatile ChunkGenerator verifiedActiveGenerator;
 
     public NativeChunkGenerator(Configuration<C, D, P, O, R> configuration) {
@@ -191,6 +195,8 @@ public class NativeChunkGenerator<C, D, P extends StructureStartPlan, O extends 
         this.runtimeSeaLevel = runtimeMinY + context.fluidHeight();
         this.nativeStructures = new NativeBukkitStructureStage<>(new NativeBukkitStructureStage.Configuration<>(
                 this, customBiomeSource, runtimeMinY, context.structures(), context.structureCache(), context.structureActivationKey(), landStructures));
+        this.replacedStructures = new NativeBukkitStructureStage<>(new NativeBukkitStructureStage.Configuration<>(
+                this, customBiomeSource, runtimeMinY, context.replacedStructures(), context.structureCache(), context.structureActivationKey(), landStructures));
         this.terrainPipeline = new NativeTerrainPipeline<>(new NativeTerrainPipeline.Configuration<>(
                 delegate, context, biomePolicy, runtimeMinY));
         context.onRetirement(this::evictRuntimeCaches);
@@ -205,6 +211,7 @@ public class NativeChunkGenerator<C, D, P extends StructureStartPlan, O extends 
         landStructures.structures().evictRuntime(runtimeId);
         mergedSpawnTables.keySet().removeIf(key -> key.runtimeId() == runtimeId);
         nativeStructures.evictRuntime(runtimeId);
+        replacedStructures.evictRuntime(runtimeId);
     }
 
     private void installNativeStructureVolumeIndex(ServerLevel level) {
@@ -488,6 +495,43 @@ public class NativeChunkGenerator<C, D, P extends StructureStartPlan, O extends 
         }
     }
 
+    /** Places the structures of a chunk whose terrain was rewritten. The caller holds the runtime scope and the context. */
+    void placeReplacedStructures(WorldGenLevel level, ChunkAccess chunk, StructureManager structureManager) {
+        replacedStructures.placeVanillaStructures(level, chunk, structureManager);
+    }
+
+    /** Places the features of the chunks near rewritten terrain. The caller holds the runtime scope and the context. */
+    NativeFeatureReplay.Stage replacedFeatures() {
+        return new NativeFeatureReplay.Stage() {
+            @Override
+            public boolean places(ServerLevel level, int chunkX, int chunkZ) {
+                importedFeatures.prepare(level);
+                landFeatures.prepare(level);
+                return importedFeatures.isActive() || landFeatures.reaches(chunkX, chunkZ);
+            }
+
+            @Override
+            public void place(WorldGenLevel level, ChunkAccess center, NativeBlockChangeSet.Bounds replaced) {
+                importedFeatures.run(level, center, NativeChunkGenerator.this, replaced);
+                landFeatures.run(level, center, replaced);
+            }
+        };
+    }
+
+    /** The biomes of a rewritten chunk. The caller holds the runtime scope and the context. */
+    NativeBiomeCells replacedBiomes(ChunkPos position) {
+        return terrainPipeline.biomeCells(runtimeLevel, position);
+    }
+
+    static NativeChunkGenerator<?, ?, ?, ?, ?> of(ServerLevel level) {
+        NativeChunkGenerator<?, ?, ?, ?, ?> generator = NativeGeneratorChain.find(
+                level.getChunkSource().getGenerator(), NativeChunkGenerator.class);
+        if (generator == null) {
+            throw new IllegalStateException("No Iris generator runs " + level.dimension().identifier());
+        }
+        return generator;
+    }
+
     static void decorateDelegate(ChunkGenerator delegate, WorldGenLevel level, ChunkAccess chunk, StructureManager manager) {
         try {
             delegate.applyBiomeDecoration(level, chunk, manager, false);
@@ -535,27 +579,25 @@ public class NativeChunkGenerator<C, D, P extends StructureStartPlan, O extends 
                      chunkPos.getMinBlockX(), chunkPos.getMinBlockZ(), "bukkit_nms_heightmaps");
              NativeGenerationLease lease = context.acquireLease("bukkit_nms_heightmaps");
              NativeGenerationScope ignored = context.openContext(lease)) {
-            SectionPos sectionPos = SectionPos.of(chunkAccess.getPos(), level.getMinSectionY());
-            BlockPos blockPos = sectionPos.origin();
-
-            terrainPipeline.primeHeightmaps(chunkAccess);
-            Heightmap motion = chunkAccess.getOrCreateHeightmapUnprimed(Heightmap.Types.MOTION_BLOCKING);
-            Heightmap motionNoLeaves = chunkAccess.getOrCreateHeightmapUnprimed(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES);
-            int minHeight = context.minimumY();
-
-            for (int x = 0; x < 16; x++) {
-                for (int z = 0; z < 16; z++) {
-                    int wX = x + blockPos.getX();
-                    int wZ = z + blockPos.getZ();
-
-                    int terrainTop = context.terrainHeight(wX, wZ, false) + minHeight + 1;
-                    setHeight(motion, x, z, terrainTop);
-                    setHeight(motionNoLeaves, x, z, terrainTop);
-                }
-            }
-
-            Heightmap.primeHeightmaps(chunkAccess, ChunkStatus.FINAL_HEIGHTMAPS);
+            primeDecorationHeightmaps(chunkAccess);
         }
+    }
+
+    void primeDecorationHeightmaps(ChunkAccess chunk) {
+        terrainPipeline.primeHeightmaps(chunk);
+        Heightmap motion = chunk.getOrCreateHeightmapUnprimed(Heightmap.Types.MOTION_BLOCKING);
+        Heightmap motionNoLeaves = chunk.getOrCreateHeightmapUnprimed(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES);
+        int baseX = chunk.getPos().getMinBlockX();
+        int baseZ = chunk.getPos().getMinBlockZ();
+        int minHeight = context.minimumY();
+        for (int x = 0; x < 16; x++) {
+            for (int z = 0; z < 16; z++) {
+                int terrainTop = context.terrainHeight(baseX + x, baseZ + z, false) + minHeight + 1;
+                setHeight(motion, x, z, terrainTop);
+                setHeight(motionNoLeaves, x, z, terrainTop);
+            }
+        }
+        Heightmap.primeHeightmaps(chunk, ChunkStatus.FINAL_HEIGHTMAPS);
     }
 
     @Override

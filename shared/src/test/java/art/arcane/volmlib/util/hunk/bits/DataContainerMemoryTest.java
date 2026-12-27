@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Random;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -140,6 +141,18 @@ public class DataContainerMemoryTest {
     }
 
     @Test
+    public void aValueIsOnlyExpectedWhereItWasWritten() {
+        DataContainer<Integer> container = new DataContainer<>(INTEGERS, 4096);
+        assertFalse(container.mayHold(value -> true));
+        for (int position = 0; position < 100; position++) {
+            container.set(position, 1000 + position);
+        }
+        assertTrue(container.mayHold(value -> value == 1000));
+        assertTrue(container.mayHold(value -> value == 1099));
+        assertFalse(container.mayHold(value -> value == 1100));
+    }
+
+    @Test
     public void presentIdsAreRefusedOnceTheyDoNotFitAByte() {
         DataContainer<Integer> container = new DataContainer<>(INTEGERS, 4096);
         for (int position = 0; position < 255; position++) {
@@ -155,6 +168,77 @@ public class DataContainerMemoryTest {
         byte[] untouched = new byte[4096];
         assertNull(container.copyPresentIds(untouched));
         assertArrayEquals(new byte[4096], untouched);
+    }
+
+    @Test
+    public void acceptedValuesAreMarkedPositionByPosition() {
+        Random random = new Random(7L);
+        for (int cardinality : new int[]{0, 1, 2, 3, 6, 7, 8, 15, 40, 300}) {
+            for (int length : new int[]{4096, 4093, 512}) {
+                DataContainer<Integer> container = new DataContainer<>(INTEGERS, length);
+                for (int pass = 0; pass < 3; pass++) {
+                    for (int position = 0; position < length && cardinality > 0; position++) {
+                        if (pass > 0 ? random.nextInt(3) > 0 : (position & 0x333) == 0) {
+                            container.set(position, random.nextInt(4) == 0 ? null : random.nextInt(cardinality));
+                        }
+                    }
+                    for (int kept : new int[]{1, 2, 5}) {
+                        long[] marks = new long[(length + 63) / 64];
+                        container.mark(value -> value % kept == 0, marks);
+                        for (int position = 0; position < length; position++) {
+                            Integer value = container.get(position);
+                            assertEquals("cardinality=" + cardinality + " length=" + length + " pass=" + pass + " kept=" + kept + " position=" + position,
+                                    value != null && value % kept == 0, (marks[position >> 6] >>> position & 1L) != 0L);
+                        }
+                    }
+                }
+            }
+        }
+        assertThrows(IllegalArgumentException.class, () -> new DataContainer<>(INTEGERS, 4096).mark(value -> true, new long[63]));
+    }
+
+    @Test
+    public void markedPositionsTakeTheValueAndTheOthersKeepTheirs() {
+        Random random = new Random(11L);
+        for (int cardinality : new int[]{1, 2, 7, 8, 40, 300}) {
+            for (int length : new int[]{4096, 4093, 512}) {
+                DataContainer<Integer> container = new DataContainer<>(INTEGERS, length);
+                Integer[] expected = new Integer[length];
+                for (int pass = 0; pass < 8; pass++) {
+                    for (int single = 0; single < 200 && pass > 0; single++) {
+                        int position = random.nextInt(length);
+                        expected[position] = random.nextInt(cardinality);
+                        container.set(position, expected[position]);
+                    }
+                    long[] marks = new long[(length + 63) / 64];
+                    Integer value = pass == 5 ? null : random.nextInt(cardinality);
+                    for (int position = 0; position < length; position++) {
+                        if (pass % 2 == 0 ? random.nextInt(4) == 0 : position / 70 % 3 == 0) {
+                            marks[position >> 6] |= 1L << position;
+                            expected[position] = value;
+                        }
+                    }
+                    container.setMarked(marks, value);
+                    for (int position = 0; position < length; position++) {
+                        assertEquals("cardinality=" + cardinality + " length=" + length + " pass=" + pass + " position=" + position,
+                                expected[position], container.get(position));
+                    }
+                }
+            }
+        }
+        assertThrows(IllegalArgumentException.class, () -> new DataContainer<>(INTEGERS, 4096).setMarked(new long[63], 1));
+    }
+
+    @Test
+    public void markingKeepsTheMarksThatAreThere() {
+        DataContainer<Integer> container = new DataContainer<>(INTEGERS, 4096);
+        container.set(17, 1);
+        long[] marks = new long[64];
+        marks[0] = 1L << 5;
+
+        container.mark(value -> true, marks);
+
+        assertEquals(1L << 5 | 1L << 17, marks[0]);
     }
 
     @Test

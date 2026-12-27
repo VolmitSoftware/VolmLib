@@ -12,7 +12,11 @@ import art.arcane.volmlib.nativelib.terrain.NativeChunkWritePolicy;
 import art.arcane.volmlib.nativelib.minecraft26_2.modded.ModdedHeightmaps;
 import art.arcane.volmlib.nativelib.minecraft26_2.terrain.NativeTransitionColumn;
 import art.arcane.volmlib.nativelib.minecraft26_2.terrain.NativeTerrainHeightCache;
+import art.arcane.volmlib.nativelib.minecraft26_2.terrain.NativeBiomeCells;
+import art.arcane.volmlib.nativelib.minecraft26_2.terrain.NativeFeatureReplay;
 import art.arcane.volmlib.nativelib.minecraft26_2.terrain.NativeGenerationWriteGuard;
+import art.arcane.volmlib.nativelib.minecraft26_2.terrain.NativePrivateChunk;
+import art.arcane.volmlib.nativelib.minecraft26_2.terrain.NativeReplacedGround;
 import art.arcane.volmlib.nativelib.minecraft26_2.terrain.NativeSectionStateWriter;
 import art.arcane.volmlib.nativelib.minecraft26_2.terrain.NativeStructureStartInjector;
 import art.arcane.volmlib.nativelib.minecraft26_2.terrain.NativeStructureReferenceRepair;
@@ -82,9 +86,11 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.function.BiConsumer;
 import java.util.function.IntBinaryOperator;
+import java.util.function.Supplier;
 import art.arcane.volmlib.nativelib.terrain.NativeModdedBiomePolicy;
 import art.arcane.volmlib.nativelib.terrain.NativeGenerationScope;
 import art.arcane.volmlib.nativelib.terrain.NativeGenerationRoute;
+import art.arcane.volmlib.nativelib.terrain.NativeBlockChangeSet;
 import art.arcane.volmlib.nativelib.terrain.NativeGenerationLease;
 import art.arcane.volmlib.nativelib.terrain.NativeSpawnSelection;
 import art.arcane.volmlib.nativelib.terrain.NativeBlockColumn;
@@ -184,7 +190,7 @@ public final class NativeModdedChunkGenerator<C, P extends StructureStartPlan, O
         landFeatures.evictRuntime(runtimeId);
         landStructures.structures().evictRuntime(runtimeId);
     }
-    public NativeBiomeResolver biomeResolver() {
+    private NativeBiomeResolver biomeResolver() {
         return new NativeBiomeResolver(structureBiomeSource::visibleResolver);
     }
     private C engine() {
@@ -621,6 +627,76 @@ public final class NativeModdedChunkGenerator<C, P extends StructureStartPlan, O
             }
             landFeatures.run(level, chunk);
         }
+    }
+
+    /** Fills a new chunk for a finished one and places its structures. The caller opens the runtime scope that made the blocks. */
+    public void fillReplacement(NativeRegenerationRegion region, NativeModdedGeneratorPolicy.Terrain terrain,
+                                NativeModdedStructureStage.Policy<C, P, O> structures, NativeFeatureReplay.Surroundings surroundings) {
+        ChunkAccess chunk = region.chunk();
+        int chunkX = chunk.getPos().x();
+        int chunkZ = chunk.getPos().z();
+        NativeChunkRegeneration.copyBiomes(surroundings.ground(chunkX, chunkZ).biomes(surroundings, chunkX, chunkZ), chunk);
+        writeReplacedTerrain(chunk, terrain, structures.current());
+        NativeModdedStructureStage<C, P, O> stage = new NativeModdedStructureStage<>(new NativeModdedStructureStage.Options<>(
+                this, () -> structureBiomeSource, structures, landStructures.structures()));
+        stage.placeStructures(region, chunk, region.structures());
+        for (NativeRegenerationRegion spill : region.spills()) {
+            stage.placeStructures(spill, spill.chunk(), spill.structures());
+        }
+    }
+
+    /** The new terrain of a regenerated chunk or one near it. */
+    public NativeReplacedGround replacedGround(NativeWorld world, int chunkX, int chunkZ,
+                                               Supplier<NativeModdedGeneratorPolicy.Terrain> terrain) {
+        ServerLevel level = (ServerLevel) world.nativeHandle();
+        return new NativeReplacedGround() {
+            @Override
+            protected NativeBiomeCells createCells() {
+                return biomeResolver().cells(level, new ChunkPos(chunkX, chunkZ));
+            }
+
+            @Override
+            protected ChunkAccess createBiomes(NativeBiomeCells.Source cells) {
+                NativePrivateChunk chunk = new NativePrivateChunk(level, new ChunkPos(chunkX, chunkZ), null);
+                NativeBiomeResolver.fill(chunk, level, cells);
+                return chunk;
+            }
+
+            @Override
+            protected ChunkAccess createTerrain(ChunkAccess biomes) {
+                NativePrivateChunk chunk = NativePrivateChunk.copyOf(level, biomes);
+                writeReplacedTerrain(chunk, terrain.get(), engine(level));
+                return chunk;
+            }
+        };
+    }
+
+    private void writeReplacedTerrain(ChunkAccess chunk, NativeModdedGeneratorPolicy.Terrain terrain, C current) {
+        writeBlocks(chunk, terrain.blocks(), terrain.minimumY(), terrain.height());
+        writeTerrainHeightmaps(chunk, current, chunk.getPos(), terrain.height());
+        Heightmap.primeHeightmaps(chunk, ChunkStatus.FINAL_HEIGHTMAPS);
+    }
+
+    /** Runs after {@link #fillReplacement}, in the same scope. */
+    public void placeReplacedFeatures(NativeRegenerationRegion region, NativeFeatureReplay.Surroundings surroundings) {
+        new NativeFeatureReplay(region.getLevel(), region.chunk().getPos(), region::chunk, surroundings).run(new NativeFeatureReplay.Stage() {
+            @Override
+            public boolean places(ServerLevel level, int chunkX, int chunkZ) {
+                C current = engine(level);
+                importedFeatures.prepare(current);
+                landFeatures.prepare(level);
+                return importedFeatures.placementTable(current) != null || landFeatures.reaches(chunkX, chunkZ);
+            }
+
+            @Override
+            public void place(WorldGenLevel level, ChunkAccess center, NativeBlockChangeSet.Bounds replaced) {
+                NativeFeatureTable featureTable = importedFeatures.placementTable(engine(level.getLevel()));
+                if (featureTable != null) {
+                    importedFeatures.nativeFeatures().run(level, center, NativeModdedChunkGenerator.this, featureTable, replaced);
+                }
+                landFeatures.run(level, center, replaced);
+            }
+        });
     }
 
     @Override

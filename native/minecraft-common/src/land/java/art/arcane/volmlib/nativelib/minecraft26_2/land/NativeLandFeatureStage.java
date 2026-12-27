@@ -102,7 +102,18 @@ public final class NativeLandFeatureStage<D> {
         return land == null ? outside : land.seaLevel();
     }
 
+    public boolean reaches(int chunkX, int chunkZ) {
+        return policy.dimension() != null && policy.lands(chunkX, chunkZ).length > 0;
+    }
+
     public void run(WorldGenLevel level, ChunkAccess chunk) {
+        ChunkPos center = chunk.getPos();
+        run(level, chunk, new NativeBlockChangeSet.Bounds(
+                center.x() - 1, center.z() - 1, center.x() + 1, center.z() + 1, level.getMinY(), level.getHeight()));
+    }
+
+    /** @param changing the chunks whose deferred blocks follow what the features change */
+    public void run(WorldGenLevel level, ChunkAccess chunk, NativeBlockChangeSet.Bounds changing) {
         if (policy.dimension() == null) {
             return;
         }
@@ -113,8 +124,7 @@ public final class NativeLandFeatureStage<D> {
         }
         Runtime<D> runtime = runtimes.get(policy.runtimeId());
         NativeImportedFeaturePolicy<D> world = policy.features();
-        NativeBlockChangeSet tracked = world.trackedBlockPositions(new NativeBlockChangeSet.Bounds(
-                center.x() - 1, center.z() - 1, center.x() + 1, center.z() + 1, level.getMinY(), level.getHeight()));
+        NativeBlockChangeSet tracked = world.trackedBlockPositions(changing);
         NativeBlockChangeSnapshot.BlockReader<Block> reader = (x, y, z) -> level.getBlockState(new BlockPos(x, y, z)).getBlock();
         NativeBlockChangeSnapshot<Block> before = NativeBlockChangeSnapshot.capture(tracked, reader);
         NativeBlockChangeSet changes = tracked.isEmpty() ? NativeBlockChangeSet.disabled() : NativeBlockChangeSet.create(tracked.bounds());

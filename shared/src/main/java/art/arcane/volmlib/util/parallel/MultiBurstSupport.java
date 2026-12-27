@@ -113,6 +113,32 @@ public class MultiBurstSupport implements ExecutorService {
         return count;
     }
 
+    /** Whether new work would find a worker soon. */
+    public boolean canHelp() {
+        ExecutorService current = service;
+        return !closed && (current == null || canHelp(current));
+    }
+
+    /** The workers that run a task now. A worker in a managed wait counts only where the pool cannot spare it. */
+    public int activeWorkers() {
+        return service instanceof ForkJoinPool pool ? pool.getActiveThreadCount() : 0;
+    }
+
+    /**
+     * Whether a thread of the executor would get to new work soon. A pool takes as much ahead as it has workers, so one that
+     * gets free while the callers are busy finds something to do.
+     */
+    public static boolean canHelp(ExecutorService executor) {
+        if (executor instanceof MultiBurstSupport burst) {
+            return burst.canHelp();
+        }
+        if (executor.isShutdown()) {
+            return false;
+        }
+        return !(executor instanceof ForkJoinPool pool)
+                || pool.getQueuedSubmissionCount() + pool.getQueuedTaskCount() < pool.getParallelism();
+    }
+
     protected ExecutorService service() {
         return getService();
     }
@@ -210,7 +236,7 @@ public class MultiBurstSupport implements ExecutorService {
     }
 
     public BurstExecutorSupport burst(int estimate) {
-        return new BurstExecutorSupport(this::getService, estimate, errorHandler);
+        return new BurstExecutorSupport(this, estimate, errorHandler);
     }
 
     public BurstExecutorSupport burst() {

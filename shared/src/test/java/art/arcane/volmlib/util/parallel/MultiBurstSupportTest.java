@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ForkJoinPool;
 import java.util.concurrent.TimeUnit;
 
@@ -66,6 +67,42 @@ public class MultiBurstSupportTest {
         }
         assertTrue(burst.isTerminated());
         assertTrue(failures.isEmpty());
+    }
+
+    @Test(timeout = 10000)
+    public void aPoolCanHelpUntilAsMuchWorkWaitsAsItHasWorkersOrItCloses() throws Exception {
+        RecordingBurst burst = new RecordingBurst(new ArrayList<>());
+        CountDownLatch busy = new CountDownLatch(3);
+        CountDownLatch release = new CountDownLatch(1);
+        Runnable blocked = () -> {
+            busy.countDown();
+            try {
+                release.await();
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+            }
+        };
+        try {
+            assertTrue(burst.canHelp());
+            assertTrue(burst.pools.isEmpty());
+            for (int worker = 0; worker < 3; worker++) {
+                burst.execute(blocked);
+            }
+            assertTrue(busy.await(5L, TimeUnit.SECONDS));
+            for (int waiting = 0; waiting < 3; waiting++) {
+                assertTrue(burst.canHelp());
+                burst.execute(blocked);
+            }
+            assertFalse(burst.canHelp());
+            release.countDown();
+            while (!burst.canHelp()) {
+                Thread.sleep(1L);
+            }
+        } finally {
+            release.countDown();
+            burst.close();
+        }
+        assertFalse(burst.canHelp());
     }
 
     @Test

@@ -12,7 +12,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotSame;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
@@ -101,14 +100,12 @@ public class HunkTest {
     }
 
     @Test(timeout = 10000)
-    public void copiedSectionsUseTheCallerExecutorAndMergeEveryCell() {
+    public void copiedSectionsMergeEveryCell() {
         Hunk<Integer> hunk = Hunk.newArrayHunk(8, 8, 8);
-        Thread caller = Thread.currentThread();
         AtomicInteger sections = new AtomicInteger();
         ExecutorService executor = Executors.newFixedThreadPool(2);
         try {
             hunk.compute3D(8, size -> new BurstExecutorSupport(executor, size), (x, y, z, section) -> {
-                assertNotSame(caller, Thread.currentThread());
                 sections.incrementAndGet();
                 section.iterateSync((dx, dy, dz) -> section.setRaw(dx, dy, dz,
                         (x + dx) + 8 * (y + dy) + 64 * (z + dz)));

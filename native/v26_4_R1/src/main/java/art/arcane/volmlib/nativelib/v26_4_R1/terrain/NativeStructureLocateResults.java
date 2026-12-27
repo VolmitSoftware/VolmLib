@@ -18,8 +18,12 @@
 
 package art.arcane.volmlib.nativelib.v26_4_R1.terrain;
 
+import art.arcane.volmlib.nativelib.terrain.structure.StructureStagePolicy;
 import com.mojang.datafixers.util.Pair;
 import net.minecraft.core.BlockPos;
+
+import java.util.Map;
+import java.util.Set;
 
 public final class NativeStructureLocateResults {
     private NativeStructureLocateResults() {
@@ -48,6 +52,18 @@ public final class NativeStructureLocateResults {
             nativeReference.run();
         }
         return selected;
+    }
+
+    /**
+     * The nearest structure of the generator's own that stands in for one of the searched, by registry key; null when there
+     * is none or the known one is nearer.
+     */
+    public static <C, T> Pair<BlockPos, T> nearerStandIn(StructureStagePolicy<C, ?, ?> policy, C context, Map<String, T> searched,
+                                                         BlockPos origin, int radius, boolean unexplored, Pair<BlockPos, T> known) {
+        long nearerThan = known == null ? Long.MAX_VALUE : horizontalDistanceSquared(origin, known.getFirst());
+        StructureStagePolicy.StandIn standIn = policy.nearestStandIn(context, new StructureStagePolicy.StandInRequest(
+                Set.copyOf(searched.keySet()), origin.getX(), origin.getZ(), radius, unexplored, nearerThan));
+        return standIn == null ? null : Pair.of(new BlockPos(standIn.x(), standIn.y(), standIn.z()), searched.get(standIn.key()));
     }
 
     private static long horizontalDistanceSquared(BlockPos origin, BlockPos target) {

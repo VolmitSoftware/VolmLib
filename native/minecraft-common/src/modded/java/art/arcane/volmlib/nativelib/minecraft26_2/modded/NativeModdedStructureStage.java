@@ -61,6 +61,7 @@ import com.mojang.datafixers.util.Pair;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Iterator;
 import java.util.Map;
@@ -151,6 +152,7 @@ public final class NativeModdedStructureStage<C, P extends StructureStartPlan, O
             }
         };
         Registry<Structure> registry = level.registryAccess().lookupOrThrow(Registries.STRUCTURE);
+        Map<String, Holder<Structure>> searched = new HashMap<>();
         List<NativeLocateSearch<O>> searches = new ArrayList<>(holders.size());
         NativeStructureLocatePersistence.ProbeBudget budget = NativeStructureLocatePersistence.probeBudget();
         for (Holder<Structure> holder : holders) {
@@ -159,6 +161,7 @@ public final class NativeModdedStructureStage<C, P extends StructureStartPlan, O
                 throw new IllegalStateException("Native structure locate received an unregistered structure holder");
             }
             String structureId = id.toString();
+            searched.put(structureId, holder);
             if (!policy.hasPlacement(current, structureId)) {
                 continue;
             }
@@ -229,6 +232,12 @@ public final class NativeModdedStructureStage<C, P extends StructureStartPlan, O
                 selectedStart = verified;
                 selectedDistance = distance;
             }
+        }
+        Pair<BlockPos, Holder<Structure>> standIn = NativeStructureLocateResults.nearerStandIn(
+                policy, current, searched, pos, radius, findUnexplored,
+                NativeStructureLocateResults.nearest(pos, irisLocated, nativeLocated));
+        if (standIn != null) {
+            return standIn;
         }
         NativeLocateSearch<O> referenceSearch = selectedSearch;
         StructureLocateSearchAccess.Verified<StructureStart, O> referenceStart = selectedStart;
@@ -339,6 +348,10 @@ public final class NativeModdedStructureStage<C, P extends StructureStartPlan, O
         ServerLevel level = world.getLevel();
         visitExistingPois(chunk, (position, state) -> level.updatePOIOnBlockStateChange(
                 position, Blocks.AIR.defaultBlockState(), state));
+        placeStructures(world, chunk, structureManager);
+    }
+
+    void placeStructures(WorldGenLevel world, ChunkAccess chunk, StructureManager structureManager) {
         if (!structureManager.shouldGenerateStructures()) {
             return;
         }
@@ -477,6 +490,8 @@ public final class NativeModdedStructureStage<C, P extends StructureStartPlan, O
                                 group.structureId(), placement);
                     } catch (Throwable error) {
                         containStructure(error, "vanilla structure", group.structureId(), chunkPos);
+                        ChunkPos start = placement.start().getChunkPos();
+                        NativePlacementFailures.unplaced(group.structureId(), start.x(), start.z());
                     }
                 }
             }

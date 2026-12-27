@@ -1,5 +1,7 @@
 package art.arcane.volmlib.util.io;
 
+import art.arcane.volmlib.util.data.Varint;
+
 import java.io.DataInputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -28,6 +30,18 @@ public class CountingDataInputStream extends DataInputStream {
      */
     public static CountingDataInputStream readAhead(InputStream in) {
         return new CountingDataInputStream(new ReadAheadCounter(in, READ_AHEAD_BYTES));
+    }
+
+    public void readUnsignedVarLongs(long[] words, int count) throws IOException {
+        int read = 0;
+        while (read < count) {
+            int ready = counter.readVarLongs(words, read, count);
+            if (ready == read) {
+                words[read] = Varint.readUnsignedVarLong(this);
+                ready++;
+            }
+            read = ready;
+        }
     }
 
     public long count() {
@@ -64,6 +78,11 @@ public class CountingDataInputStream extends DataInputStream {
                 count(i);
             }
             return i;
+        }
+
+        /** Decodes the words that surely lie in memory already and returns the index of the first one left. */
+        protected int readVarLongs(long[] words, int from, int to) {
+            return from;
         }
 
         private void count(int i) {
@@ -155,6 +174,15 @@ public class CountingDataInputStream extends DataInputStream {
             position += copied;
             count += copied;
             return copied;
+        }
+
+        @Override
+        protected int readVarLongs(long[] words, int from, int to) {
+            int end = Math.min(to, from + (limit - position) / Varint.MAX_LONG_BYTES);
+            int after = Varint.readUnsignedVarLongs(buffer, position, words, from, end);
+            count += after - position;
+            position = after;
+            return end;
         }
 
         @Override

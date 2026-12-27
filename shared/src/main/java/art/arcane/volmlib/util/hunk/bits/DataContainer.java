@@ -30,12 +30,14 @@ import java.util.Arrays;
 import java.util.concurrent.atomic.AtomicLongArray;
 import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
+import java.util.function.Predicate;
 
 public class DataContainer<T> {
     private static final boolean TRIM = Boolean.getBoolean("iris.trim-palette");
     private static final int PRESENT = -1;
     private static final long[] ALIGNED_FIRST_WORD_MASK = alignedFirstWordMasks();
     protected static final int INITIAL_BITS = 3;
+    private static final long LOWEST_BIT_OF_EACH_ID = 0x1249249249249249L;
     protected static final int LINEAR_BITS_LIMIT = 4;
     protected static final int LINEAR_INITIAL_LENGTH = (int) Math.pow(2, LINEAR_BITS_LIMIT) + 2;
     protected static final int[] BIT = computeBitLimits();
@@ -93,49 +95,38 @@ public class DataContainer<T> {
         if (length != 4096) {
             return new DataBits(wireBits, length, input);
         }
-        long firstWord = Varint.readUnsignedVarLong(input);
-        if ((firstWord & ~ALIGNED_FIRST_WORD_MASK[wireBits]) != 0L) {
-            return readFullWords(new DataBits(wireBits, length), input, firstWord, 0);
-        }
-        return readCompact(input, wireBits, firstWord);
+        int count = DataBits.dataLength(wireBits, length);
+        long[] words = DataBits.readWords(input, count);
+        DataBits compact = (words[0] & ~ALIGNED_FIRST_WORD_MASK[wireBits]) == 0L ? compactData(words, wireBits) : null;
+        return compact == null ? new DataBits(wireBits, length, DataBits.copyOf(words, count)) : compact;
     }
 
-    private static DataBits readFullWords(DataBits full, DataInputStream input, long firstWord, int word) throws IOException {
-        full.getRaw().setPlain(word++, firstWord);
-        while (word < full.getRaw().length()) {
-            full.getRaw().setPlain(word++, Varint.readUnsignedVarLong(input));
-        }
-        return full;
-    }
-
-    private DataBits readCompact(DataInputStream input, int wireBits, long packed) throws IOException {
+    /** The aligned entries on their own, or null when another position holds a value. */
+    private DataBits compactData(long[] words, int wireBits) {
         int bits = memoryBits(palette.size() + 1);
         DataBits loaded = new DataBits(bits, 64);
         int valuesPerLong = 64 / wireBits;
         long wireMask = (1L << wireBits) - 1L;
         int memoryMask = (1 << bits) - 1;
-        for (int position = 0; position < length;) {
-            int count = Math.min(valuesPerLong, length - position);
-            if (packed != 0L) {
-                for (int offset = 0; offset < count; offset++) {
-                    int id = (int) ((packed >>> (offset * wireBits)) & wireMask);
-                    if (id == 0) {
-                        continue;
-                    }
-                    if (id > memoryMask) {
-                        Validate.inclusiveBetween(0L, memoryMask, id);
-                    }
-                    int index = position + offset;
-                    if ((index & 0x333) != 0) {
-                        DataBits expanded = expandedData(loaded, wireBits, position);
-                        return readFullWords(expanded, input, packed, position / valuesPerLong);
-                    }
-                    setUnpublished(loaded, compactPosition(index), id);
-                }
+        for (int position = 0; position < length; position += valuesPerLong) {
+            long packed = words[position / valuesPerLong];
+            if (packed == 0L) {
+                continue;
             }
-            position += count;
-            if (position < length) {
-                packed = Varint.readUnsignedVarLong(input);
+            int count = Math.min(valuesPerLong, length - position);
+            for (int offset = 0; offset < count; offset++) {
+                int id = (int) ((packed >>> (offset * wireBits)) & wireMask);
+                if (id == 0) {
+                    continue;
+                }
+                int index = position + offset;
+                if ((index & 0x333) != 0) {
+                    return null;
+                }
+                if (id > memoryMask) {
+                    Validate.inclusiveBetween(0L, memoryMask, id);
+                }
+                setUnpublished(loaded, compactPosition(index), id);
             }
         }
         return loaded;
@@ -163,9 +154,9 @@ public class DataContainer<T> {
         return (position & 0x333) == 0 ? bits.getUnchecked(compactPosition(position)) : 0;
     }
 
-    private DataBits expandedData(DataBits compact, int bits, int limit) {
+    private DataBits expandedData(DataBits compact, int bits) {
         DataBits expanded = new DataBits(bits, length);
-        for (int position = 0; position < compact.getSize() && expandedPosition(position) < limit; position++) {
+        for (int position = 0; position < compact.getSize(); position++) {
             setUnpublished(expanded, expandedPosition(position), compact.getUnchecked(position));
         }
         return expanded;
@@ -244,7 +235,7 @@ public class DataContainer<T> {
         }
         int valuesPerLong = 64 / wireBits;
         int wordCount = (length + valuesPerLong - 1) / valuesPerLong;
-        byte[] buffer = DataBits.scratch(wordCount * DataBits.MAX_VARLONG_BYTES);
+        byte[] buffer = DataBits.scratch(wordCount * Varint.MAX_LONG_BYTES);
         int written = 0;
         if (data.getSize() != length) {
             int word = 0;
@@ -307,7 +298,7 @@ public class DataContainer<T> {
         version++;
         try {
             if (data.getSize() != length && (position & 0x333) != 0) {
-                data = expandedData(data, palette.bits(), length);
+                data = expandedData(data, palette.bits());
             }
             int id = palette.id(t);
             if (id < 0) {
@@ -417,6 +408,133 @@ public class DataContainer<T> {
         }
     }
 
+    /**
+     * Marks every present position whose value {@code wanted} accepts in {@code marks}, 64 positions to a long from its
+     * lowest bit up. Marks that are already there stay.
+     */
+    public void mark(Predicate<? super T> wanted, long[] marks) {
+        requireMarks(marks);
+        read.lock();
+        try {
+            if (data.getBits() == INITIAL_BITS && data.getSize() == length) {
+                markWords(wanted, marks);
+            } else {
+                iteratePresent((position, value) -> {
+                    if (wanted.test(value)) {
+                        marks[position / Long.SIZE] |= 1L << position;
+                    }
+                });
+            }
+        } finally {
+            read.unlock();
+        }
+    }
+
+    /** {@link #mark} for ids of {@link #INITIAL_BITS} bits, all the values of a word at once. */
+    private void markWords(Predicate<? super T> wanted, long[] marks) {
+        DataBits localData = data;
+        Palette<T> localPalette = palette;
+        long[] ids = new long[localPalette.size()];
+        int wantedIds = 0;
+        for (int id = 1; id <= localPalette.size(); id++) {
+            if (wanted.test(localPalette.get(id))) {
+                ids[wantedIds++] = id * LOWEST_BIT_OF_EACH_ID;
+            }
+        }
+        int valuesPerLong = localData.valuesPerLong();
+        for (int word = 0; word < localData.wordCount(); word++) {
+            long packed = localData.word(word);
+            if (packed == 0L) {
+                continue;
+            }
+            long other = LOWEST_BIT_OF_EACH_ID;
+            for (int id = 0; id < wantedIds; id++) {
+                long differs = packed ^ ids[id];
+                other &= differs | (differs >>> 1) | (differs >>> 2);
+            }
+            int first = word * valuesPerLong;
+            int count = Math.min(valuesPerLong, length - first);
+            long marked = everyThirdBit(~other) & ((1L << count) - 1L);
+            int into = first % Long.SIZE;
+            marks[first / Long.SIZE] |= marked << into;
+            if (into + count > Long.SIZE) {
+                marks[(first / Long.SIZE) + 1] |= marked >>> (Long.SIZE - into);
+            }
+        }
+    }
+
+    /** Gives every marked position this value, with the marks laid out as those of {@link #mark}. */
+    public void setMarked(long[] marks, T value) {
+        requireMarks(marks);
+        write.lock();
+        version++;
+        try {
+            if (data.getSize() != length) {
+                data = expandedData(data, palette.bits());
+            }
+            int id = palette.id(value);
+            if (id < 0) {
+                id = palette.add(value);
+            }
+            updateBits();
+            int bits = data.getBits();
+            int valuesPerLong = data.valuesPerLong();
+            long valueMask = (1L << bits) - 1L;
+            AtomicLongArray words = data.getRaw();
+            for (int word = 0; word < words.length(); word++) {
+                int first = word * valuesPerLong;
+                int count = Math.min(valuesPerLong, length - first);
+                int from = first % Long.SIZE;
+                long marked = marks[first / Long.SIZE] >>> from;
+                if (from + count > Long.SIZE) {
+                    marked |= marks[(first / Long.SIZE) + 1] << (Long.SIZE - from);
+                }
+                marked &= (1L << count) - 1L;
+                if (marked != 0L) {
+                    long places = bits == INITIAL_BITS ? toEveryThirdBit(marked) : spread(marked, bits);
+                    words.set(word, (words.get(word) & ~(places * valueMask)) | (places * id));
+                }
+            }
+        } finally {
+            version++;
+            write.unlock();
+        }
+    }
+
+    private void requireMarks(long[] marks) {
+        if (marks.length < (length + Long.SIZE - 1) / Long.SIZE) {
+            throw new IllegalArgumentException("Marks hold " + (marks.length * Long.SIZE) + " of " + length + " positions");
+        }
+    }
+
+    private static long spread(long bits, int distance) {
+        long spread = 0L;
+        for (long left = bits; left != 0L; left &= left - 1L) {
+            spread |= 1L << (Long.numberOfTrailingZeros(left) * distance);
+        }
+        return spread;
+    }
+
+    /** The other way round from {@link #everyThirdBit}. */
+    private static long toEveryThirdBit(long bits) {
+        long spread = bits & 0x1FFFFFL;
+        spread = (spread | (spread << 32)) & 0x001F00000000FFFFL;
+        spread = (spread | (spread << 16)) & 0x001F0000FF0000FFL;
+        spread = (spread | (spread << 8)) & 0x100F00F00F00F00FL;
+        spread = (spread | (spread << 4)) & 0x10C30C30C30C30C3L;
+        return (spread | (spread << 2)) & LOWEST_BIT_OF_EACH_ID;
+    }
+
+    /** Bits 0, 3, 6 and so on up to 60, moved next to each other. */
+    private static long everyThirdBit(long bits) {
+        long packed = bits & LOWEST_BIT_OF_EACH_ID;
+        packed = (packed | (packed >>> 2)) & 0x10C30C30C30C30C3L;
+        packed = (packed | (packed >>> 4)) & 0x100F00F00F00F00FL;
+        packed = (packed | (packed >>> 8)) & 0x001F0000FF0000FFL;
+        packed = (packed | (packed >>> 16)) & 0x001F00000000FFFFL;
+        return (packed | (packed >>> 32)) & 0x1FFFFFL;
+    }
+
     public T get(int position) {
         Validate.inclusiveBetween(0L, (length - 1L), position);
         int stamp = version;
@@ -436,6 +554,18 @@ public class DataContainer<T> {
         } finally {
             read.unlock();
         }
+    }
+
+    /** False when no position holds such a value. A value that was overwritten may still count. */
+    public boolean mayHold(Predicate<T> wanted) {
+        Palette<T> localPalette = palette;
+        for (int id = 1; id <= localPalette.size(); id++) {
+            T value = localPalette.get(id);
+            if (value != null && wanted.test(value)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

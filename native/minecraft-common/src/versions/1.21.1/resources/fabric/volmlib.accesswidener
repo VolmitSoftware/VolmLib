@@ -21,3 +21,4 @@ accessible class net/minecraft/world/level/levelgen/structure/pools/alias/Random
 accessible class net/minecraft/world/level/levelgen/structure/pools/alias/RandomGroup
 accessible field net/minecraft/world/level/StructureManager level Lnet/minecraft/world/level/LevelAccessor;
 accessible method net/minecraft/server/level/ServerChunkCache getChunkFutureMainThread (IILnet/minecraft/world/level/chunk/status/ChunkStatus;Z)Ljava/util/concurrent/CompletableFuture;
+accessible field net/minecraft/server/level/ServerLevel entityManager Lnet/minecraft/world/level/entity/PersistentEntitySectionManager;

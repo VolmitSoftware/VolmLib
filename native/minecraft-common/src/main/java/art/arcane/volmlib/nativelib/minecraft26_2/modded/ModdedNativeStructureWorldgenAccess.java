@@ -58,6 +58,7 @@ import java.util.function.Supplier;
 
 public final class ModdedNativeStructureWorldgenAccess implements WorldGenLevel, NativeBlockChangeRecorder {
     private static final int WRITE_RADIUS = 1;
+    private static final int REGION_WIDTH = WRITE_RADIUS * 2 + 1;
 
     private final WorldGenLevel delegate;
     private final boolean guarded;
@@ -73,6 +74,7 @@ public final class ModdedNativeStructureWorldgenAccess implements WorldGenLevel,
     private final Long2LongOpenHashMap terrainHeights;
     private final Long2ObjectOpenHashMap<ChunkAccess> outsideChunks;
     private final NativeBlockChangeSet blockChanges;
+    private final boolean[] available;
     private int seaLevel;
 
     private ModdedNativeStructureWorldgenAccess(WorldGenLevel delegate, Boundary boundary) {
@@ -104,6 +106,13 @@ public final class ModdedNativeStructureWorldgenAccess implements WorldGenLevel,
         this.blockChanges = Objects.requireNonNull(
                 boundary.blockChanges(), "World access requires a block change set");
         this.seaLevel = delegate.getSeaLevel();
+        this.available = new boolean[REGION_WIDTH * REGION_WIDTH];
+        for (int chunkX = generationCenter.x() - WRITE_RADIUS; chunkX <= generationCenter.x() + WRITE_RADIUS; chunkX++) {
+            for (int chunkZ = generationCenter.z() - WRITE_RADIUS; chunkZ <= generationCenter.z() + WRITE_RADIUS; chunkZ++) {
+                // A regenerated chunk may have neighbours that are not loaded.
+                available[regionIndex(chunkX, chunkZ)] = !guarded || delegate.hasChunk(chunkX, chunkZ);
+            }
+        }
     }
 
     public static ModdedNativeStructureWorldgenAccess create(WorldGenLevel delegate, ChunkPos generationCenter,
@@ -502,7 +511,12 @@ public final class ModdedNativeStructureWorldgenAccess implements WorldGenLevel,
 
     public boolean isInsideGenerationRegion(int chunkX, int chunkZ) {
         return !guarded || Math.abs(chunkX - generationCenter.x()) <= WRITE_RADIUS
-                && Math.abs(chunkZ - generationCenter.z()) <= WRITE_RADIUS;
+                && Math.abs(chunkZ - generationCenter.z()) <= WRITE_RADIUS
+                && available[regionIndex(chunkX, chunkZ)];
+    }
+
+    private int regionIndex(int chunkX, int chunkZ) {
+        return (chunkX - generationCenter.x() + WRITE_RADIUS) * REGION_WIDTH + chunkZ - generationCenter.z() + WRITE_RADIUS;
     }
 
     @Override

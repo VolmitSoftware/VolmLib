@@ -32,6 +32,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
@@ -295,6 +296,40 @@ public class NativeStructureLocateLimitTest {
         verify(rejected, never()).reference(any());
         verify(valid).verify(prediction);
         verify(valid).reference(start);
+    }
+
+    @Test
+    public void aStandInAnswersForStructuresThatAreNowherePlaced() {
+        Fixture fixture = new Fixture();
+        when(fixture.policy.hasPlacement(any(), anyString())).thenReturn(false);
+        fixture.add("minecraft:village_plains", search(LIMITED));
+        Holder<Structure> desert = fixture.add("minecraft:village_desert", search(LIMITED));
+        when(fixture.policy.nearestStandIn(fixture.context, new StructureStagePolicy.StandInRequest(
+                Set.of("minecraft:village_plains", "minecraft:village_desert"), 0, 0, 50, true, Long.MAX_VALUE)))
+                .thenReturn(new StructureStagePolicy.StandIn("minecraft:village_desert", 300, 70, -40));
+
+        Pair<BlockPos, Holder<Structure>> result = fixture.locate(null);
+
+        assertEquals(new BlockPos(300, 70, -40), result.getFirst());
+        assertSame(desert, result.getSecond());
+    }
+
+    @Test
+    public void aStandInHasToBeNearerThanTheStructureOfMinecraft() {
+        Fixture fixture = new Fixture();
+        Holder<Structure> holder = fixture.add("minecraft:camp", search(new Candidate(false, false, 0, 0, 0)));
+        Pair<BlockPos, Holder<Structure>> nativeResult = Pair.of(new BlockPos(128, 64, 0), holder);
+        NativeStructureVanillaLocator.Candidate nativeCandidate = nativeCandidate(nativeResult);
+        StructureStagePolicy.StandInRequest request = new StructureStagePolicy.StandInRequest(
+                Set.of("minecraft:camp"), 0, 0, 50, true, 128L * 128L);
+
+        assertSame(nativeResult, fixture.locate(nativeCandidate));
+        verify(fixture.policy).nearestStandIn(fixture.context, request);
+        verify(nativeCandidate).reference(fixture.manager);
+
+        when(fixture.policy.nearestStandIn(fixture.context, request)).thenReturn(new StructureStagePolicy.StandIn("minecraft:camp", 60, 70, 0));
+        assertEquals(Pair.of(new BlockPos(60, 70, 0), holder), fixture.locate(nativeCandidate));
+        verify(nativeCandidate, times(1)).reference(any());
     }
 
     private static StructureStart startAt(int x, int z) {

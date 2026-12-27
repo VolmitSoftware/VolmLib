@@ -51,8 +51,9 @@ public class DataBits {
             70409299, 70409299, 0, 69273666, 69273666, 0, 68174084, 68174084, 0, Integer.MIN_VALUE,
             0, 5};
 
-    static final int MAX_VARLONG_BYTES = 10;
     private static final ThreadLocal<byte[]> SCRATCH = ThreadLocal.withInitial(() -> new byte[4096]);
+    private static final int SECTION_WORDS = 1024;
+    private static final ThreadLocal<long[]> READ_WORDS = ThreadLocal.withInitial(() -> new long[SECTION_WORDS]);
 
     private final AtomicLongArray data;
     @Getter
@@ -70,7 +71,7 @@ public class DataBits {
     }
 
     public DataBits(int bits, int length, DataInputStream din) throws IOException {
-        this(bits, length, longs(din, dataLength(bits, length)));
+        this(bits, length, copyOf(readWords(din, dataLength(bits, length)), dataLength(bits, length)));
     }
 
     public DataBits(int bits, int length, AtomicLongArray data) {
@@ -95,18 +96,23 @@ public class DataBits {
         }
     }
 
-    private static int dataLength(int bits, int length) {
+    static int dataLength(int bits, int length) {
         return (length + ((char) (64 / bits)) - 1) / ((char) (64 / bits));
     }
 
-    private static AtomicLongArray longs(DataInputStream din, int longSize) throws IOException {
-        AtomicLongArray a = new AtomicLongArray(longSize);
+    /** Reads the next words into an array that this thread may reuse for its next read. */
+    static long[] readWords(DataInputStream input, int count) throws IOException {
+        long[] words = count <= SECTION_WORDS ? READ_WORDS.get() : new long[count];
+        Varint.readUnsignedVarLongs(input, words, count);
+        return words;
+    }
 
-        for (int i = 0; i < a.length(); i++) {
-            a.set(i, Varint.readUnsignedVarLong(din));
+    static AtomicLongArray copyOf(long[] words, int count) {
+        AtomicLongArray copy = new AtomicLongArray(count);
+        for (int word = 0; word < count; word++) {
+            copy.setPlain(word, words[word]);
         }
-
-        return a;
+        return copy;
     }
 
     public String toString() {
@@ -194,7 +200,7 @@ public class DataBits {
 
     public void write(DataOutputStream dos) throws IOException {
         int words = data.length();
-        byte[] buffer = scratch(words * MAX_VARLONG_BYTES);
+        byte[] buffer = scratch(words * Varint.MAX_LONG_BYTES);
         int length = 0;
         for (int i = 0; i < words; i++) {
             length = Varint.writeUnsignedVarLong(data.get(i), buffer, length);

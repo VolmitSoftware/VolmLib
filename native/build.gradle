@@ -32,7 +32,7 @@ subprojects {
         withSourcesJar()
     }
 
-    // The game's side of datapack land is shared, and an older version has its own form of some of the files.
+    // Datapack land and the replay of features are shared, and an older version has its own form of some of the files.
     if (project.name in ['v26_2_R1', 'v26_3_R1', 'v26_4_R1']) {
         File minecraftSources = rootProject.file('native/minecraft-common/src')
         File ownSources = new File(minecraftSources, project.name == 'v26_2_R1' ? '26.2/java' : "versions/26.${project.name[4]}/java")

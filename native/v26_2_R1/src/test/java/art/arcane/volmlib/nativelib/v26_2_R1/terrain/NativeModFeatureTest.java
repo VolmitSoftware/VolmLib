@@ -20,6 +20,7 @@ import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.ChunkGenerator;
 import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.world.level.chunk.PalettedContainerRO;
+import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.minecraft.world.level.levelgen.feature.ConfiguredFeature;
 import net.minecraft.world.level.levelgen.feature.Feature;
 import net.minecraft.world.level.levelgen.feature.configurations.NoneFeatureConfiguration;
@@ -38,13 +39,13 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /** A dimension that takes the features of mods and none of Minecraft's. */
@@ -77,7 +78,7 @@ public class NativeModFeatureTest {
 
         assertNull(stage.generationSettings(plains));
         verify(level, times(1)).registryAccess();
-        verifyNoInteractions(chunk);
+        verify(chunk, never()).getSections();
         verify(policy, never()).placement(anyInt(), anyInt());
         verify(policy, never()).trackedBlockPositions(any());
         assertEquals(List.of(), placed);
@@ -137,7 +138,7 @@ public class NativeModFeatureTest {
         when(level.registryAccess()).thenReturn(registries);
         when(level.getMinSectionY()).thenReturn(-4);
         when(level.getHeight()).thenReturn(384);
-        when(level.getChunk(anyInt(), anyInt())).thenReturn(chunk);
+        when(level.getChunk(anyInt(), anyInt(), eq(ChunkStatus.BIOMES))).thenReturn(chunk);
         when(level.getBiome(any())).thenReturn(present);
         when(chunk.getPos()).thenReturn(new ChunkPos(0, 0));
         LevelChunkSection section = mock(LevelChunkSection.class);
