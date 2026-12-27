@@ -1,0 +1,7 @@
+{
+  "description": "React registration golden, made by the plugin's Java. pubKey is an Ed25519 key's SPKI encoding, sig signs the 32 raw bytes of the nonce, serverId is the hex SHA-256 of the SPKI bytes.",
+  "nonce": "__79_Pv6-fj39vX08_Lx8O_u7ezr6uno5-bl5OPi4eA",
+  "pubKey": "MCowBQYDK2VwAyEAA6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg",
+  "sig": "FKJzdLTgP9ZC137K-bnUbp5CfXVzFN6Y5yy691hrJFv-sCzOcFTkPauJLld7gD7z5zWD25KFbuRuSPCB6zX6Aw",
+  "serverId": "a050837d85070582ccf7394b0988847cc312cb88259b894899f6f239cf1791a5"
+}

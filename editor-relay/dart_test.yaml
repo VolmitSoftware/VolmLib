@@ -1,0 +1,3 @@
+tags:
+  socket:
+    skip: "opens a loopback port; dart test --run-skipped runs it"

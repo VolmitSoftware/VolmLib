@@ -1,0 +1,11 @@
+.dart_tool/
+.gitignore
+README.md
+dart_test.yaml
+.DS_Store
+build/
+coverage/
+test/
+service-account*.json
+.env
+.env.*

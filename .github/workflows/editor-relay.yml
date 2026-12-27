@@ -1,0 +1,41 @@
+name: Editor relay
+
+on:
+  push:
+    paths:
+      - editor-relay/**
+      - .github/workflows/editor-relay.yml
+  pull_request:
+    paths:
+      - editor-relay/**
+      - .github/workflows/editor-relay.yml
+
+permissions:
+  contents: read
+
+env:
+  DART_VERSION: 3.13.7
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: editor-relay
+    steps:
+      - name: Check out VolmLib
+        uses: actions/checkout@v6
+      - name: Set up Dart
+        uses: dart-lang/setup-dart@v1
+        with:
+          sdk: ${{ env.DART_VERSION }}
+      - name: Get dependencies
+        run: dart pub get --enforce-lockfile
+      - name: Check format
+        run: dart format --output=none --set-exit-if-changed .
+      - name: Analyze
+        run: dart analyze
+      - name: Test
+        run: dart test --run-skipped
+      - name: Compile
+        run: dart compile exe bin/relay.dart -o "$RUNNER_TEMP/editor-relay"
