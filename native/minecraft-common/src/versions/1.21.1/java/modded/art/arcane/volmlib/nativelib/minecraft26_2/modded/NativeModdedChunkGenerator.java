@@ -1,5 +1,6 @@
 package art.arcane.volmlib.nativelib.minecraft26_2.modded;
 
+import art.arcane.volmlib.nativelib.minecraft26_2.terrain.NativeStandIns;
 import art.arcane.volmlib.nativelib.minecraft26_2.modded.NativeStructureReachability;
 import art.arcane.volmlib.nativelib.minecraft26_2.modded.ModdedPlatformWorld;
 import art.arcane.volmlib.nativelib.minecraft26_2.modded.NativeGeneratorContext;
@@ -261,7 +262,6 @@ public final class NativeModdedChunkGenerator<C, P extends StructureStartPlan, O
             }
             writeTerrainHeightmaps(chunk, current, pos, terrain.height());
             Heightmap.primeHeightmaps(chunk, EnumSet.of(Heightmap.Types.MOTION_BLOCKING, Heightmap.Types.MOTION_BLOCKING_NO_LEAVES));
-            policy.generated(current, pos.x, pos.z);
             return chunk;
         } catch (Throwable failure) {
             throw policy.generationFailure(current, new NativeModdedGeneratorPolicy.Position(pos.x, pos.z), failure);
@@ -570,6 +570,7 @@ public final class NativeModdedChunkGenerator<C, P extends StructureStartPlan, O
                 importedFeatures.nativeFeatures().run(level, chunk, this, featureTable);
             }
             landFeatures.run(level, chunk);
+            NativeStandIns.write(level, chunk, policy.structures(), current);
         }
     }
 
@@ -587,6 +588,7 @@ public final class NativeModdedChunkGenerator<C, P extends StructureStartPlan, O
         for (NativeRegenerationRegion spill : region.spills()) {
             stage.placeStructures(spill, spill.chunk(), spill.structures());
         }
+        NativeStandIns.write(region, chunk, structures, structures.current());
     }
 
     /** The new terrain of a regenerated chunk or one near it. */

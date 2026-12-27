@@ -147,10 +147,7 @@ public final class NativeEditWorld {
             return false;
         }
         try {
-            BlockEntity restored = level.getBlockEntity(pos);
-            if (restored == null && state.getBlock() instanceof EntityBlock entityBlock) {
-                restored = entityBlock.newBlockEntity(pos, state);
-            }
+            BlockEntity restored = state.getBlock() instanceof EntityBlock entityBlock ? entityBlock.newBlockEntity(pos, state) : null;
             if (restored == null) {
                 return false;
             }

@@ -1,4 +1,5 @@
 package art.arcane.volmlib.nativelib.v26_3_R1.terrain;
+import art.arcane.volmlib.nativelib.minecraft26_2.terrain.NativeStandIns;
 import art.arcane.volmlib.nativelib.terrain.structure.StructureReferencePolicy;
 import art.arcane.volmlib.nativelib.terrain.structure.StructureStartPlan;
 import art.arcane.volmlib.nativelib.terrain.structure.StructureOwnershipRecordView;
@@ -48,7 +49,7 @@ public final class NativeStructureReferenceRepair {
                  originChunkZ <= target.z() + REFERENCE_DISTANCE_CHUNKS; originChunkZ++) {
                 ChunkAccess originChunk = level.getChunk(
                         originChunkX, originChunkZ, ChunkStatus.STRUCTURE_STARTS);
-                Map<Structure, StructureStart> originStarts = originChunk.getAllStarts();
+                Map<Structure, StructureStart> originStarts = NativeStandIns.placedStarts(originChunk);
                 if (originStarts.isEmpty()) {
                     continue;
                 }

@@ -6,6 +6,7 @@ import art.arcane.volmlib.nativelib.terrain.NativeBlockState;
 import art.arcane.volmlib.util.math.RNG;
 import java.util.function.Function;
 import art.arcane.volmlib.nativelib.terrain.StructureLocateProbe;
+import java.util.List;
 import java.util.Set;
 import java.util.function.IntBinaryOperator;
 
@@ -16,6 +17,8 @@ public interface StructureStagePolicy<C, P extends StructureStartPlan, O extends
     <S> StructureLocateSearchAccess<S, O> locateSearch(C context, LocateRequest<S, O> request);
     /** The nearest structure of the generator's own that stands in for one that is searched; null when there is none. Loads no chunk. */
     StandIn nearestStandIn(C context, StandInRequest request);
+    /** What the chunk has of the generator's own structures that stand in for registered ones. Loads no chunk. */
+    List<StandInPart> standInsAt(C context, int chunkX, int chunkZ);
     int locatorY(O ownership);
     StructurePlacementDecision restoredDecision(O ownership);
     boolean allowsFootprint(C context, Footprint footprint);
@@ -52,6 +55,18 @@ public interface StructureStagePolicy<C, P extends StructureStartPlan, O extends
      * @param key the registered structure it stands in for
      */
     public record StandIn(String key, int x, int y, int z) {
+    }
+
+    /**
+     * @param key    the registered structure it stands in for
+     * @param whole  the box around all of it, in other chunks too
+     * @param pieces the boxes of the pieces that reach into the chunk
+     */
+    public record StandInPart(String key, Box whole, List<Box> pieces) {
+    }
+
+    /** Both corners included. */
+    public record Box(int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
     }
 
 }

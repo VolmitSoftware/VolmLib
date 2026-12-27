@@ -1,5 +1,6 @@
 package art.arcane.volmlib.nativelib.v26_2_R1.terrain;
 
+import art.arcane.volmlib.nativelib.minecraft26_2.terrain.NativeStandIns;
 import art.arcane.volmlib.nativelib.common.terrain.NativeGeneratorChain;
 import art.arcane.volmlib.nativelib.terrain.NativeBlockChangeSet;
 import art.arcane.volmlib.nativelib.terrain.NativeBukkitGeneratorContext;
@@ -490,6 +491,7 @@ public class NativeChunkGenerator<C, D, P extends StructureStartPlan, O extends 
                 importedFeatures.run(generatoraccessseed, ichunkaccess, this);
                 landFeatures.run(generatoraccessseed, ichunkaccess);
                 decorateDelegate(delegate, generatoraccessseed, ichunkaccess, structuremanager);
+                writeStandIns(generatoraccessseed, ichunkaccess);
             }
             NativeTerrainPipeline.claimGeneratedSemantics(route, ichunkaccess, context.minimumY());
         }
@@ -498,6 +500,11 @@ public class NativeChunkGenerator<C, D, P extends StructureStartPlan, O extends 
     /** Places the structures of a chunk whose terrain was rewritten. The caller holds the runtime scope and the context. */
     void placeReplacedStructures(WorldGenLevel level, ChunkAccess chunk, StructureManager structureManager) {
         replacedStructures.placeVanillaStructures(level, chunk, structureManager);
+    }
+
+    /** Tells the game what the structures in the chunk stand in for. The caller holds the runtime scope and the context. */
+    void writeStandIns(WorldGenLevel level, ChunkAccess chunk) {
+        NativeStandIns.write(level, chunk, context.structures(), context.current());
     }
 
     /** Places the features of the chunks near rewritten terrain. The caller holds the runtime scope and the context. */

@@ -44,7 +44,7 @@ public final class NativeDimensionRuntime {
         LevelStem stem = new LevelStem(dimensionType, (ChunkGenerator) generator.nativeGenerator());
         WorldData data = server.getWorldData();
         ServerLevel level = new ServerLevel(server, access.levelExecutor(server), access.levelStorage(server),
-                new DerivedLevelData(data, data.overworldData()), key(options.dimension()), stem, List.of(), false);
+                new DerivedLevelData(data, data.overworldData()), key(options.dimension()), stem, options.surface() ? NativeSurfaceSpawners.create() : List.of(), false);
         return new Created<>(new ModdedPlatformWorld(level), generator);
     }
 
@@ -94,7 +94,7 @@ public final class NativeDimensionRuntime {
         return ResourceKey.create(Registries.DIMENSION, Identifier.parse(dimension));
     }
 
-    public record Creation<G extends NativeGeneratorOwner>(String dimension, String dimensionType, long seed, String generatorKey,
+    public record Creation<G extends NativeGeneratorOwner>(String dimension, String dimensionType, long seed, boolean surface, String generatorKey,
                               Function<NativeGeneratorContext, G> generator) {
     }
 

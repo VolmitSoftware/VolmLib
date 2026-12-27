@@ -18,6 +18,7 @@
 
 package art.arcane.volmlib.nativelib.minecraft26_2.modded;
 
+import art.arcane.volmlib.nativelib.minecraft26_2.terrain.NativeStandIns;
 import art.arcane.volmlib.nativelib.minecraft26_2.terrain.NativeSavedChunk;
 import art.arcane.volmlib.nativelib.terrain.NativeWorld;
 import io.netty.buffer.Unpooled;
@@ -82,6 +83,7 @@ public final class NativeChunkRegeneration {
         }
 
         List<BlockPos> lightChecks = replaceSections(chunk, region.chunk());
+        NativeStandIns.copy(region.chunk(), chunk);
         install.run();
         region.commitBlockEntities(chunk);
         update.run();

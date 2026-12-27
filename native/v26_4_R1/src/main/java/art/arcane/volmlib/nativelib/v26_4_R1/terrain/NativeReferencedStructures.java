@@ -1,5 +1,6 @@
 package art.arcane.volmlib.nativelib.v26_4_R1.terrain;
 
+import art.arcane.volmlib.nativelib.minecraft26_2.terrain.NativeStandIns;
 import art.arcane.volmlib.nativelib.terrain.NativeTerrainAccess;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
@@ -58,7 +59,7 @@ record NativeReferencedStructures(ServerLevel level, ChunkPos position, Map<Stru
     private static final int NEIGHBOUR_CHUNKS = 2;
 
     static CompletableFuture<NativeTerrainAccess.ReferencedStructures> read(LevelChunk chunk) {
-        Map<Structure, LongSet> references = chunk.getAllReferences();
+        Map<Structure, LongSet> references = NativeStandIns.placedReferences(chunk);
         ServerLevel level = (ServerLevel) chunk.getLevel();
         if (references.isEmpty()) {
             return CompletableFuture.completedFuture(

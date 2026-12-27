@@ -18,6 +18,7 @@
 
 package art.arcane.volmlib.nativelib.minecraft26_2.modded;
 
+import art.arcane.volmlib.nativelib.minecraft26_2.terrain.NativeStandIns;
 import art.arcane.volmlib.nativelib.minecraft26_2.terrain.NativePrivateChunk;
 import com.google.common.collect.ImmutableList;
 import com.mojang.logging.LogUtils;
@@ -98,7 +99,7 @@ public final class NativeRegenerationRegion extends WorldGenRegion {
     /** The chunks in which the structures of a chunk start. */
     static Set<ChunkPos> origins(ChunkAccess finished) {
         Set<ChunkPos> origins = new HashSet<>();
-        for (LongSet positions : finished.getAllReferences().values()) {
+        for (LongSet positions : NativeStandIns.placedReferences(finished).values()) {
             for (long origin : positions) {
                 origins.add(new ChunkPos(ChunkPos.getX(origin), ChunkPos.getZ(origin)));
             }
@@ -109,7 +110,7 @@ public final class NativeRegenerationRegion extends WorldGenRegion {
     /** @param origins the chunks in which the structures of the finished one start */
     static NativeRegenerationRegion open(ServerLevel level, LevelChunk finished, List<ChunkAccess> origins) {
         NativePrivateChunk chunk = new NativePrivateChunk(level, finished.getPos(), null);
-        chunk.setAllReferences(finished.getAllReferences());
+        chunk.setAllReferences(NativeStandIns.placedReferences(finished));
         NativeRegenerationRegion region = new NativeRegenerationRegion(
                 level, chunk, new Long2ObjectOpenHashMap<>(), new Long2ObjectOpenHashMap<>());
         region.copyNeighbours();
@@ -208,7 +209,7 @@ public final class NativeRegenerationRegion extends WorldGenRegion {
 
     private static Map<Structure, StructureStart> unplaced(ChunkAccess source, NativeStructureReplay replay) {
         Map<Structure, StructureStart> unplaced = new HashMap<>();
-        source.getAllStarts().forEach((structure, start) -> unplaced.put(structure, replay.unplaced(start)));
+        NativeStandIns.placedStarts(source).forEach((structure, start) -> unplaced.put(structure, replay.unplaced(start)));
         return unplaced;
     }
 

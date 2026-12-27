@@ -73,6 +73,10 @@ public final class NativeWorldMaintenance {
         level.setBlock(position, state, Block.UPDATE_ALL);
     }
 
+    /**
+     * Puts the data into a new block entity. The one that stands there may have ticked without it: a trial spawner keeps
+     * the empty mob it found then, and never wakes.
+     */
     public static TileResult applyTile(NativeWorld world, NativeBlockPoint point, NativeTileData tile) throws Exception {
         ServerLevel level = (ServerLevel) world.nativeHandle();
         BlockPos position = position(point);
@@ -80,10 +84,7 @@ public final class NativeWorldMaintenance {
         if (!state.hasBlockEntity() || !(state.getBlock() instanceof EntityBlock entityBlock)) {
             return TileResult.INAPPLICABLE;
         }
-        BlockEntity blockEntity = level.getBlockEntity(position);
-        if (blockEntity == null) {
-            blockEntity = entityBlock.newBlockEntity(position, state);
-        }
+        BlockEntity blockEntity = entityBlock.newBlockEntity(position, state);
         if (blockEntity == null) {
             return TileResult.MISSING_ENTITY;
         }

@@ -171,24 +171,24 @@ public class NativeBlockAccessImpl extends NativeChunkAccessImpl implements Nati
         };
     }
 
+    /**
+     * Puts the data into a new block entity. The one that stands there may have ticked without it: a trial spawner keeps
+     * the empty mob it found then, and never wakes.
+     */
     protected void merge(ServerLevel level, BlockPos blockPos, net.minecraft.nbt.CompoundTag tag) {
         if (level == null || blockPos == null || tag == null) {
             return;
         }
 
         try {
-            BlockEntity blockEntity = level.getBlockEntity(blockPos);
+            BlockState state = level.getBlockState(blockPos);
+            BlockEntity blockEntity = state.getBlock() instanceof EntityBlock block ? block.newBlockEntity(blockPos, state) : null;
             if (blockEntity == null) {
-                LOG.warning("[NMS] BlockEntity not found at " + blockPos);
-                BlockState state = level.getBlockState(blockPos);
-                if (!state.hasBlockEntity()) {
-                    return;
-                }
-
-                blockEntity = ((EntityBlock) state.getBlock())
-                        .newBlockEntity(blockPos, state);
+                LOG.warning("[NMS] No block entity for " + state + " at " + blockPos);
+                return;
             }
 
+            level.setBlockEntity(blockEntity);
             BlockDataAccessor accessor = new BlockDataAccessor(blockEntity, blockPos);
             accessor.setData(accessor.getData().merge(tag));
         } catch (Throwable e) {

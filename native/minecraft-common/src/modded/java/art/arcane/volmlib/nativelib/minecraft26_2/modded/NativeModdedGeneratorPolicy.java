@@ -52,7 +52,6 @@ public interface NativeModdedGeneratorPolicy<C, P extends StructureStartPlan, O 
     NativeBlockColumn resolvedColumn(C context, int x, int z);
     String placementKey(String key);
     Terrain generate(C context, int chunkX, int chunkZ) throws Exception;
-    void generated(C context, int chunkX, int chunkZ);
     void generating(int chunkX, int chunkZ);
     RuntimeException generationFailure(C context, Position chunk, Throwable failure);
     byte[] terrainReceipt(NativeGenerationRoute route) throws IOException;

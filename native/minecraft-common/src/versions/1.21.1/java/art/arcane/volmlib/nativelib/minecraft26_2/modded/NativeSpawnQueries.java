@@ -90,6 +90,12 @@ public final class NativeSpawnQueries {
         return NativeBlockProperties.isSolid((BlockState) state.nativeHandle());
     }
 
+    /** Whether a mob fits into the block, like into one with a banner or a torch. */
+    public static boolean passable(NativeWorld world, int x, int y, int z) {
+        BlockPos position = new BlockPos(x, y, z);
+        return level(world).getBlockState(position).getCollisionShape(level(world), position).isEmpty();
+    }
+
     public static boolean lava(NativeBlockState state) {
         return ((BlockState) state.nativeHandle()).is(Blocks.LAVA);
     }

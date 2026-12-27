@@ -47,7 +47,7 @@ public final class NativeStructureReferenceRepair {
                  originChunkZ <= target.z() + REFERENCE_DISTANCE_CHUNKS; originChunkZ++) {
                 ChunkAccess originChunk = level.getChunk(
                         originChunkX, originChunkZ, ChunkStatus.STRUCTURE_STARTS);
-                Map<Structure, StructureStart> originStarts = originChunk.getAllStarts();
+                Map<Structure, StructureStart> originStarts = NativeStandIns.placedStarts(originChunk);
                 if (originStarts.isEmpty()) {
                     continue;
                 }

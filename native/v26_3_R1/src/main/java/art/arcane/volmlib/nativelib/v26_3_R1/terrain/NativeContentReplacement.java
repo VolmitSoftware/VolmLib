@@ -1,5 +1,6 @@
 package art.arcane.volmlib.nativelib.v26_3_R1.terrain;
 
+import art.arcane.volmlib.nativelib.minecraft26_2.terrain.NativeStandIns;
 import art.arcane.volmlib.nativelib.minecraft26_2.terrain.NativeFeatureReplay;
 import art.arcane.volmlib.nativelib.minecraft26_2.terrain.NativePrivateChunk;
 import art.arcane.volmlib.nativelib.minecraft26_2.terrain.NativeReplacedGround;
@@ -84,7 +85,9 @@ final class NativeContentReplacement {
             spillingStarts().forEach((origin, spilling) -> runStage(generator, origin, spilling));
         }
         new NativeFeatureReplay(level, target, () -> readyForFeatures(generator), surroundings).run(generator.replacedFeatures());
-        return new Placed(level, surroundings.ground(target.x(), target.z()).biomes(surroundings, target.x(), target.z()), copies.get(target.pack()));
+        ProtoChunk standIns = origin(target.x(), target.z());
+        generator.writeStandIns(level, standIns);
+        return new Placed(level, surroundings.ground(target.x(), target.z()).biomes(surroundings, target.x(), target.z()), copies.get(target.pack()), standIns);
     }
 
     private NativePrivateChunk readyForFeatures(NativeChunkGenerator<?, ?, ?, ?, ?> generator) {
@@ -163,11 +166,12 @@ final class NativeContentReplacement {
     }
 
     /** @param result null where nothing stands on the terrain */
-    private record Placed(ServerLevel level, ChunkAccess biomes, ProtoChunk result) implements NativeTerrainAccess.PlacedContent {
+    private record Placed(ServerLevel level, ChunkAccess biomes, ProtoChunk result, ChunkAccess standIns) implements NativeTerrainAccess.PlacedContent {
         @Override
         public void writeTo(Chunk chunk) {
             LevelChunk target = (LevelChunk) ((CraftChunk) chunk).getHandle(ChunkStatus.FULL);
             NativeSectionBiomes.copy(biomes, target);
+            NativeStandIns.copy(standIns, target);
             if (result != null) {
                 writeBlocks(target);
                 writeBlockEntities(target);
