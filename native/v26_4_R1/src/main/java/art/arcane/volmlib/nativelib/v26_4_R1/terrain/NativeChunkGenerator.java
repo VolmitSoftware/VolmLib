@@ -1,11 +1,13 @@
 package art.arcane.volmlib.nativelib.v26_4_R1.terrain;
 
 import art.arcane.volmlib.nativelib.minecraft26_2.terrain.NativeDragonCrystals;
+import art.arcane.volmlib.nativelib.minecraft26_2.terrain.NativeDragonGateways;
 import art.arcane.volmlib.nativelib.minecraft26_2.terrain.NativeStandIns;
 import art.arcane.volmlib.nativelib.common.terrain.NativeGeneratorChain;
 import art.arcane.volmlib.nativelib.terrain.NativeBlockChangeSet;
 import art.arcane.volmlib.nativelib.terrain.NativeBukkitGeneratorContext;
 import art.arcane.volmlib.nativelib.terrain.NativeDragonCrystal;
+import art.arcane.volmlib.nativelib.terrain.NativeDragonGateway;
 import art.arcane.volmlib.nativelib.terrain.NativeBiomeSourcePolicy;
 import art.arcane.volmlib.nativelib.terrain.NativeBiomeRegistry;
 import art.arcane.volmlib.nativelib.terrain.NativeGenerationRoute;
@@ -68,6 +70,7 @@ import art.arcane.volmlib.nativelib.v26_4_R1.terrain.WorldgenTerrainHeightmaps;
 import art.arcane.volmlib.nativelib.terrain.NativeBlockState;
 import art.arcane.volmlib.nativelib.terrain.NativePlacementFailures;
 import art.arcane.volmlib.util.math.RNG;
+import art.arcane.volmlib.util.scheduling.FoliaScheduler;
 import com.mojang.datafixers.util.Pair;
 import io.papermc.paper.event.world.StructuresLocateEvent;
 import org.bukkit.craftbukkit.generator.structure.CraftStructure;
@@ -146,6 +149,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.OptionalInt;
 import java.util.Set;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
@@ -153,11 +157,13 @@ import java.util.concurrent.CompletionException;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
+import java.util.function.BooleanSupplier;
 import java.util.function.IntBinaryOperator;
+import java.util.function.LongUnaryOperator;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
-public class NativeChunkGenerator<C, D, P extends StructureStartPlan, O extends StructureOwnershipRecordView<O>, R extends NativeGenerationRoute> extends CustomChunkGenerator implements LongPredicate, Supplier<List<EndSpikeFeature.EndSpike>>, BiFunction<List<EndCrystal>, Integer, Boolean> {
+public class NativeChunkGenerator<C, D, P extends StructureStartPlan, O extends StructureOwnershipRecordView<O>, R extends NativeGenerationRoute> extends CustomChunkGenerator implements LongPredicate, Supplier<List<EndSpikeFeature.EndSpike>>, BiFunction<List<EndCrystal>, Integer, Boolean>, BooleanSupplier, Callable<List<BlockPos>>, LongUnaryOperator {
 
     private static final boolean PAPER_STRUCTURE_LOCATE_EVENT = supportsStructureLocateEvent(
             NativeChunkGenerator.class.getClassLoader());
@@ -172,6 +178,7 @@ public class NativeChunkGenerator<C, D, P extends StructureStartPlan, O extends 
     private final NativeBiomeSourceImpl customBiomeSource;
     private final NativeBiomeSourcePolicy<Holder<Biome>> biomePolicy;
     private final ServerLevel runtimeLevel;
+    private final NativeDragonGateways dragonGateways = new NativeDragonGateways(this::isInRegionOfThread);
     private final int runtimeMinY;
     private final int runtimeHeight;
     private final int runtimeSeaLevel;
@@ -687,6 +694,33 @@ public class NativeChunkGenerator<C, D, P extends StructureStartPlan, O extends 
         List<NativeDragonCrystal> crystals = dragonCrystals();
         return !crystals.isEmpty() && NativeDragonCrystals.summon(runtimeLevel, summoners, time, crystals,
                 crystal -> crystal.setPermanentlyInvulnerable(true));
+    }
+
+    private List<NativeDragonGateway> dragonGateways() {
+        return context.active() && runtimeLevel.dimensionType().hasEnderDragonFight() ? context.dragonGateways() : List.of();
+    }
+
+    private boolean isInRegionOfThread(int chunkX, int chunkZ) {
+        return FoliaScheduler.isOwnedByCurrentRegion(runtimeLevel.getWorld(), chunkX, chunkZ);
+    }
+
+    /** Whether the death of the dragon opens gateways of the generator and none of the game. */
+    @Override
+    public boolean getAsBoolean() {
+        return !dragonGateways().isEmpty();
+    }
+
+    /** The places where a gateway has to open in this tick, asked as long as a dragon died before. */
+    @Override
+    public List<BlockPos> call() {
+        return dragonGateways.missing(runtimeLevel, this::dragonGateways);
+    }
+
+    /** Where a player comes out who goes back through the gateway at this place, or the same place where the game searches. */
+    @Override
+    public long applyAsLong(long gateway) {
+        BlockPos own = NativeDragonGateways.returnPosition(dragonGateways(), BlockPos.of(gateway));
+        return own == null ? gateway : own.asLong();
     }
 
     private boolean ownsGeneration(ServerLevel level) {

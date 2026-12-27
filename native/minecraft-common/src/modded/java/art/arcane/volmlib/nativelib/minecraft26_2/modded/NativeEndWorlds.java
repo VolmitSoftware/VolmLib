@@ -1,8 +1,11 @@
 package art.arcane.volmlib.nativelib.minecraft26_2.modded;
 
 import art.arcane.volmlib.nativelib.terrain.NativeDragonCrystal;
+import art.arcane.volmlib.nativelib.terrain.NativeDragonGateway;
+import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
 import net.minecraft.world.level.Level;
 
 import java.util.List;
@@ -24,6 +27,19 @@ public final class NativeEndWorlds {
     public static List<NativeDragonCrystal> dragonCrystals(ServerLevel level) {
         return isGeneratedEnd(level) && level.getChunkSource().getGenerator() instanceof NativeModdedChunkGenerator<?, ?, ?> generator
                 ? generator.dragonCrystals(level) : List.of();
+    }
+
+    /** Empty in every world where the dragon opens the gateways of the game. */
+    public static List<NativeDragonGateway> dragonGateways(ServerLevel level) {
+        return isGeneratedEnd(level) && level.getChunkSource().getGenerator() instanceof NativeModdedChunkGenerator<?, ?, ?> generator
+                ? generator.dragonGateways(level) : List.of();
+    }
+
+    /** Whether this crystal stands where the generator placed one. */
+    public static boolean isOwnCrystal(EndCrystal crystal) {
+        BlockPos place = crystal.blockPosition();
+        return crystal.level() instanceof ServerLevel level && dragonCrystals(level).stream().anyMatch(own ->
+                own.x() == place.getX() && own.y() == place.getY() && own.z() == place.getZ());
     }
 
     public static ResourceKey<Level> dimension(ServerLevel level) {

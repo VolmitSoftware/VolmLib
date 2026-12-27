@@ -16,8 +16,11 @@ import net.minecraft.world.level.chunk.ChunkGenerator;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.WorldGenRegion;
 import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.WorldGenLevel;
+import net.minecraft.world.level.block.entity.TheEndGatewayBlockEntity;
 import net.minecraft.world.level.dimension.end.DragonRespawnStage;
+import net.minecraft.world.level.dimension.end.EnderDragonFight;
 import net.minecraft.world.level.levelgen.feature.EndSpikeFeature;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.ChunkPos;
@@ -29,7 +32,10 @@ import net.minecraft.world.level.levelgen.structure.pieces.PiecesContainer;
 import net.minecraft.world.level.levelgen.structure.structures.OceanMonumentStructure;
 
 import java.util.List;
+import java.util.concurrent.Callable;
 import java.util.function.BiFunction;
+import java.util.function.BooleanSupplier;
+import java.util.function.LongUnaryOperator;
 import java.util.function.Supplier;
 
 public final class NativeGenerationHooks {
@@ -51,6 +57,7 @@ public final class NativeGenerationHooks {
                 .load(WorldGenRegion.class.getClassLoader(), strategy);
         keepMonumentHeights(buddy, strategy);
         moveDragonCrystals(buddy, strategy, generatorClassName);
+        moveDragonGateways(buddy, strategy, generatorClassName);
     }
 
     /** Lets the dragon fight ask the generator where its crystals are, and leaves the island as it is when they return. */
@@ -66,6 +73,22 @@ public final class NativeGenerationHooks {
                         .on(ElementMatchers.named("tick").and(ElementMatchers.takesArgument(3, int.class))))
                 .make()
                 .load(summoning.getClassLoader(), strategy);
+    }
+
+    /** Lets the first dragon open the gateways of the generator, and brings players back beside them. */
+    static void moveDragonGateways(ByteBuddy buddy, ClassReloadingStrategy strategy, String generatorClassName) {
+        buddy.redefine(EnderDragonFight.class)
+                .visit(Advice.withCustomMapping().bind(GeneratorClassName.class, generatorClassName).to(RingGatewayAdvice.class)
+                        .on(ElementMatchers.named("spawnNewGateway").and(ElementMatchers.takesNoArguments())))
+                .visit(Advice.withCustomMapping().bind(GeneratorClassName.class, generatorClassName).to(FightAdvice.class)
+                        .on(ElementMatchers.named("tick").and(ElementMatchers.takesNoArguments())))
+                .make()
+                .load(EnderDragonFight.class.getClassLoader(), strategy);
+        buddy.redefine(TheEndGatewayBlockEntity.class)
+                .visit(Advice.withCustomMapping().bind(GeneratorClassName.class, generatorClassName).to(ReturnAdvice.class)
+                        .on(ElementMatchers.named("findExitPosition")))
+                .make()
+                .load(TheEndGatewayBlockEntity.class.getClassLoader(), strategy);
     }
 
     /** The game makes a saved ocean monument anew at the height of a normal world, wherever it was. */
@@ -182,6 +205,53 @@ public final class NativeGenerationHooks {
             ChunkGenerator generator = level.getChunkSource().getGenerator();
             return generator.getClass().getName().equals(generatorClassName) && generator instanceof BiFunction<?, ?, ?> crystals
                     && ((BiFunction<List<EndCrystal>, Integer, Boolean>) crystals).apply(summoners, time);
+        }
+    }
+
+    static class RingGatewayAdvice {
+        @Advice.OnMethodEnter(skipOn = Advice.OnNonDefaultValue.class)
+        static boolean enter(@Advice.FieldValue("level") ServerLevel level, @GeneratorClassName String generatorClassName) {
+            ChunkGenerator generator = level.getChunkSource().getGenerator();
+            return generator.getClass().getName().equals(generatorClassName) && generator instanceof BooleanSupplier gateways
+                    && gateways.getAsBoolean();
+        }
+    }
+
+    static class FightAdvice {
+        @Advice.OnMethodExit
+        static void exit(@Advice.This EnderDragonFight fight, @Advice.FieldValue("level") ServerLevel level,
+                         @GeneratorClassName String generatorClassName) throws Exception {
+            ChunkGenerator generator = level.getChunkSource().getGenerator();
+            if (!fight.hasPreviouslyKilledDragon() || !generator.getClass().getName().equals(generatorClassName)
+                    || !(generator instanceof Callable<?> gateways)) {
+                return;
+            }
+            for (Object place : (List<?>) gateways.call()) {
+                fight.spawnNewGateway((BlockPos) place);
+            }
+        }
+    }
+
+    static class ReturnAdvice {
+        @Advice.OnMethodEnter(skipOn = Advice.OnNonDefaultValue.class)
+        static BlockPos enter(@Advice.Argument(0) Level level, @Advice.Argument(1) BlockPos gateway,
+                              @GeneratorClassName String generatorClassName) {
+            if (!(level instanceof ServerLevel world)) {
+                return null;
+            }
+            ChunkGenerator generator = world.getChunkSource().getGenerator();
+            if (!generator.getClass().getName().equals(generatorClassName) || !(generator instanceof LongUnaryOperator returns)) {
+                return null;
+            }
+            long own = returns.applyAsLong(gateway.asLong());
+            return own == gateway.asLong() ? null : BlockPos.of(own);
+        }
+
+        @Advice.OnMethodExit
+        static void exit(@Advice.Enter BlockPos own, @Advice.Return(readOnly = false) BlockPos found) {
+            if (own != null) {
+                found = own;
+            }
         }
     }
 

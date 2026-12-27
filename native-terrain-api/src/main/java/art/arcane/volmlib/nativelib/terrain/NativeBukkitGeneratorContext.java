@@ -34,6 +34,8 @@ public interface NativeBukkitGeneratorContext<C, D, P extends StructureStartPlan
     void onRetirement(IntConsumer listener);
     /** The crystals of the dragon fight, empty where the game keeps its own. */
     List<NativeDragonCrystal> dragonCrystals();
+    /** The gateways that the first dragon opens, empty where the game opens its own. */
+    List<NativeDragonGateway> dragonGateways();
     int fluidHeight();
     int runtimeId();
     boolean generateStructures();

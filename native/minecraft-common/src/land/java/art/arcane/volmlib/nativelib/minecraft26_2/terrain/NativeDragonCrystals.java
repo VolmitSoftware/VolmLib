@@ -8,7 +8,11 @@ import net.minecraft.server.level.WorldGenRegion;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
+import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.Explosion;
+import net.minecraft.world.level.ExplosionDamageCalculator;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.feature.EndSpikeFeature;
 import net.minecraft.world.phys.AABB;
 
@@ -17,6 +21,13 @@ import java.util.function.Consumer;
 
 /** Crystals of a dragon fight that stand where the generator wants them, not on the obsidian pillars of the game. */
 public final class NativeDragonCrystals {
+    /** For the explosion of a crystal that hurts whoever is near and leaves its tower standing. */
+    public static final ExplosionDamageCalculator KEEP_BLOCKS = new ExplosionDamageCalculator() {
+        @Override
+        public boolean shouldBlockExplode(Explosion explosion, BlockGetter level, BlockPos position, BlockState state, float power) {
+            return false;
+        }
+    };
     /** How long the game takes for one pillar when players summon the dragon. */
     private static final int TICKS = 40;
     /** The game looks for crystals in a box over the full height of the world, so it has to be narrow. */

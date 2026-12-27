@@ -25,6 +25,7 @@ import art.arcane.volmlib.nativelib.minecraft26_2.terrain.NativeStructureReferen
 import art.arcane.volmlib.nativelib.minecraft26_2.terrain.NativeStructureVanillaLocator;
 import art.arcane.volmlib.nativelib.terrain.NativeBlockState;
 import art.arcane.volmlib.nativelib.terrain.NativeDragonCrystal;
+import art.arcane.volmlib.nativelib.terrain.NativeDragonGateway;
 import com.mojang.datafixers.util.Pair;
 import com.mojang.serialization.MapCodec;
 import net.minecraft.core.BlockPos;
@@ -789,6 +790,10 @@ public final class NativeModdedChunkGenerator<C, P extends StructureStartPlan, O
 
     List<NativeDragonCrystal> dragonCrystals(ServerLevel level) {
         return policy.dragonCrystals(engine(level));
+    }
+
+    List<NativeDragonGateway> dragonGateways(ServerLevel level) {
+        return policy.dragonGateways(engine(level));
     }
 
     @Override

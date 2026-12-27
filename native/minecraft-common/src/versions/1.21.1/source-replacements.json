@@ -110,6 +110,40 @@
         "replacement": ".setInvulnerable("
       }
     ],
+    "modded/art/arcane/volmlib/nativelib/minecraft26_2/modded/mixin/DragonGatewayMixin.java": [
+      {
+        "pattern": "\\bEnderDragonFight\\b",
+        "replacement": "EndDragonFight"
+      },
+      {
+        "pattern": "@Shadow\\s+private ServerLevel level;",
+        "replacement": "@Shadow\n    @org.spongepowered.asm.mixin.Final\n    private ServerLevel level;"
+      }
+    ],
+    "modded/art/arcane/volmlib/nativelib/minecraft26_2/modded/mixin/DragonWallsMixin.java": [
+      {
+        "pattern": "Lnet/minecraft/server/level/ServerLevel;removeBlock",
+        "replacement": "Lnet/minecraft/world/level/Level;removeBlock"
+      },
+      {
+        "pattern": "\\(ServerLevel level,",
+        "replacement": "(net.minecraft.world.level.Level level,"
+      },
+      {
+        "pattern": "isGeneratedEnd\\(level\\)",
+        "replacement": "isGeneratedEnd((ServerLevel) level)"
+      }
+    ],
+    "modded/art/arcane/volmlib/nativelib/minecraft26_2/modded/mixin/DragonCrystalMixin.java": [
+      {
+        "pattern": "\"hurtServer\"",
+        "replacement": "\"hurt\""
+      },
+      {
+        "pattern": "Lnet/minecraft/server/level/ServerLevel;explode\\((.*)\\)V",
+        "replacement": "Lnet/minecraft/world/level/Level;explode($1)Lnet/minecraft/world/level/Explosion;"
+      }
+    ],
     "art/arcane/volmlib/nativelib/minecraft26_2/terrain/NativeDragonCrystals.java": [
       {
         "pattern": "\\bEndSpikeFeature\\b",
@@ -118,6 +152,12 @@
       {
         "pattern": "level\\.sendParticles\\(ParticleTypes\\.EXPLOSION_EMITTER, true, true, (.*)\\);",
         "replacement": "level.players().forEach(player -> level.sendParticles(player, ParticleTypes.EXPLOSION_EMITTER, true, $1));"
+      }
+    ],
+    "art/arcane/volmlib/nativelib/minecraft26_2/terrain/NativeDragonGateways.java": [
+      {
+        "pattern": "addTicketWithRadius\\(TicketType\\.PORTAL, (.*), 1\\)",
+        "replacement": "addRegionTicket(TicketType.PORTAL, $1, 1, place)"
       }
     ],
     "modded/art/arcane/volmlib/nativelib/minecraft26_2/modded/NativeEndWorlds.java": [
