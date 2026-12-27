@@ -9,6 +9,7 @@ import art.arcane.volmlib.nativelib.terrain.NativeGenerationRoute;
 import art.arcane.volmlib.nativelib.terrain.NativeGenerationScope;
 import art.arcane.volmlib.nativelib.terrain.NativeGenerationLease;
 import art.arcane.volmlib.nativelib.terrain.NativeChunkWritePolicy;
+import art.arcane.volmlib.nativelib.terrain.NativeDragonCrystal;
 import art.arcane.volmlib.nativelib.terrain.NativeWorld;
 import art.arcane.volmlib.nativelib.terrain.NativeBlockState;
 import art.arcane.volmlib.nativelib.terrain.NativeBlockColumn;
@@ -41,6 +42,8 @@ public interface NativeModdedGeneratorPolicy<C, P extends StructureStartPlan, O 
     NativeGenerationLease lease(C context, String operation);
     NativeGenerationScope context(C context, long sessionId);
     NativeChunkWritePolicy chunkWrites(C context);
+    /** The crystals of the dragon fight, empty where the game keeps its own. */
+    List<NativeDragonCrystal> dragonCrystals(C context);
     boolean allowsNewGeneration(C context, int chunkX, int chunkZ);
     boolean historyBypass(C context);
     boolean stacked(C context);

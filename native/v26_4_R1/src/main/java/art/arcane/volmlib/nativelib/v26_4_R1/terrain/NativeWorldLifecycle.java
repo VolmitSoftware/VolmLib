@@ -18,6 +18,7 @@ import java.util.ArrayList;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerChunkCache;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.dimension.LevelStem;
@@ -145,7 +146,11 @@ public final class NativeWorldLifecycle implements NativeWorldLifecycleFactory.C
                                         .bind(PolicyClassName.class, NativeWorldLifecyclePolicies.class.getName())
                                         .to(ServerLevelAdvice.class).on(ElementMatchers.isConstructor()
                                         .and(ElementMatchers.takesArgument(0, MinecraftServer.class))
-                                        .and(ElementMatchers.takesArgument(5, LevelStem.class)))))
+                                        .and(ElementMatchers.takesArgument(5, LevelStem.class))))
+                                        .visit(Advice.withCustomMapping()
+                                                .bind(NativeGenerationHooks.GeneratorClassName.class, generatorClassName)
+                                                .to(EndTypeKeyAdvice.class).on(ElementMatchers.named("getTypeKey")
+                                                        .and(ElementMatchers.takesArguments(0)))))
                         .installOn(policy.instrumentation());
                 registryPacketTransformer = new AgentBuilder.Default()
                         .disableClassFormatChanges()
@@ -519,6 +524,19 @@ public final class NativeWorldLifecycle implements NativeWorldLifecycleFactory.C
             } catch (Throwable failure) {
                 throw new RuntimeException("Failed to bind the staged world storage identity",
                         failure instanceof InvocationTargetException invocation ? invocation.getCause() : failure);
+            }
+        }
+    }
+
+    /** The server knows only its own three worlds by kind, and gateways and exit portals work only in one of the kind End. */
+    static class EndTypeKeyAdvice {
+        @Advice.OnMethodExit
+        static void exit(@Advice.This ServerLevel level, @Advice.Return(readOnly = false) ResourceKey<LevelStem> typeKey,
+                         @NativeGenerationHooks.GeneratorClassName String generatorClassName) {
+            ServerChunkCache chunks = level.getChunkSource();
+            if (chunks != null && level.dimensionType().hasEnderDragonFight()
+                    && chunks.getGenerator().getClass().getName().equals(generatorClassName)) {
+                typeKey = LevelStem.END;
             }
         }
     }

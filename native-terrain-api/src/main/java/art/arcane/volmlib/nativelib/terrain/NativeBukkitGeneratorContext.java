@@ -11,6 +11,7 @@ import art.arcane.volmlib.nativelib.terrain.structure.StructureOwnershipRecordVi
 import art.arcane.volmlib.nativelib.terrain.structure.StructureVolumePolicy;
 import art.arcane.volmlib.util.collection.KList;
 import org.bukkit.NamespacedKey;
+import java.util.List;
 import java.util.function.IntConsumer;
 import java.util.function.Supplier;
 
@@ -31,6 +32,8 @@ public interface NativeBukkitGeneratorContext<C, D, P extends StructureStartPlan
     StructureVolumePolicy<C, P> volumes();
     void installVolumes(VolumeResolver<C> resolver);
     void onRetirement(IntConsumer listener);
+    /** The crystals of the dragon fight, empty where the game keeps its own. */
+    List<NativeDragonCrystal> dragonCrystals();
     int fluidHeight();
     int runtimeId();
     boolean generateStructures();

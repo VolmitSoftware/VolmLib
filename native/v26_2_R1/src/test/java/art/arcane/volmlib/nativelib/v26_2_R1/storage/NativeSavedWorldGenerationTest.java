@@ -25,6 +25,7 @@ import net.minecraft.core.RegistrationInfo;
 import net.minecraft.core.Registry;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.data.registries.VanillaRegistries;
 import net.minecraft.nbt.CompoundTag;
@@ -54,6 +55,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -403,7 +405,7 @@ class NativeSavedWorldGenerationTest {
         when(world.getUID()).thenReturn(uuid);
         when(world.getWorldPath()).thenReturn(directory);
         when(level.getServer()).thenReturn(nativeServer);
-        when(level.getTypeKey()).thenReturn(LevelStem.NETHER);
+        ownStem(level, LevelStem.NETHER);
         InspectionContext context = new NativeSavedWorldGenerationImpl.Inspector(
                 new NativeSavedWorldGenerationImpl.ContextOptions(server, registries, CaptureOptions.standard().limits(), version,
                         new NativeSavedWorldGenerationImpl.RegistryEpoch(registries, resources, UUID.randomUUID())));
@@ -426,7 +428,7 @@ class NativeSavedWorldGenerationTest {
             NamespacedKey primaryKey = NamespacedKey.fromString("minecraft:overworld");
             when(world.getKey()).thenReturn(primaryKey);
             when(world.getWorldPath()).thenReturn(primary);
-            when(level.getTypeKey()).thenReturn(LevelStem.OVERWORLD);
+            ownStem(level, LevelStem.OVERWORLD);
             LoadedReceipt primaryReceipt = context.capture(world);
             Request primaryRequest = new Request(primary, primaryKey, uuid, StorageFormat.PAPER_DIMENSION,
                     new CapturedStem(primaryReceipt), OptionalLong.empty());
@@ -448,6 +450,40 @@ class NativeSavedWorldGenerationTest {
             World untouched = mock(World.class);
             assertThrows(IOException.class, () -> context.capture(untouched));
             verifyNoInteractions(untouched);
+        }
+    }
+
+    @Test
+    void aGeneratedEndIsNotTakenForTheSavedVanillaEnd() throws Exception {
+        write(generation("minecraft:overworld"));
+        CraftServer server = mock(CraftServer.class);
+        DedicatedServer nativeServer = mock(DedicatedServer.class);
+        CraftWorld world = mock(CraftWorld.class);
+        ServerLevel level = mock(ServerLevel.class);
+        ReloadableServerRegistries.Holder resources = new ReloadableServerRegistries.Holder(registries);
+        when(server.getServer()).thenReturn(nativeServer);
+        when(server.isPrimaryThread()).thenReturn(true);
+        when(server.getBukkitVersion()).thenReturn("26.2-R0.1-SNAPSHOT");
+        when(server.getWorld(uuid)).thenReturn(world);
+        when(nativeServer.registryAccess()).thenReturn(registries);
+        when(nativeServer.reloadableRegistries()).thenReturn(resources);
+        when(world.getHandle()).thenReturn(level);
+        when(world.getKey()).thenReturn(WORLD_KEY);
+        when(world.getUID()).thenReturn(uuid);
+        when(world.getWorldPath()).thenReturn(directory);
+        when(level.getServer()).thenReturn(nativeServer);
+        ownStem(level, ResourceKey.create(Registries.LEVEL_STEM, Identifier.parse(WORLD_KEY.toString())));
+        // What the terrain hook answers for a generated End.
+        when(level.getTypeKey()).thenReturn(LevelStem.END);
+        InspectionContext context = new NativeSavedWorldGenerationImpl.Inspector(
+                new NativeSavedWorldGenerationImpl.ContextOptions(server, registries, CaptureOptions.standard().limits(), version,
+                        new NativeSavedWorldGenerationImpl.RegistryEpoch(registries, resources, UUID.randomUUID())));
+        try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
+            bukkit.when(Bukkit::getServer).thenReturn(server);
+            LoadedReceipt receipt = context.capture(world);
+            assertEquals(WORLD_KEY, receipt.stemKey());
+            assertThrows(IOException.class, () -> context.inspect(new Request(directory, WORLD_KEY, uuid,
+                    StorageFormat.PAPER_DIMENSION, new CapturedStem(receipt), OptionalLong.empty())));
         }
     }
 
@@ -594,6 +630,12 @@ class NativeSavedWorldGenerationTest {
     private Request request(World.Environment environment) {
         return new Request(directory, WORLD_KEY, uuid, StorageFormat.PAPER_DIMENSION,
                 new DeclaredEnvironment(environment), OptionalLong.empty());
+    }
+
+    private static void ownStem(ServerLevel level, ResourceKey<LevelStem> stem) throws ReflectiveOperationException {
+        Field field = ServerLevel.class.getDeclaredField("typeKey");
+        field.setAccessible(true);
+        field.set(level, stem);
     }
 
     private CompoundTag generation(String noiseSettings) {

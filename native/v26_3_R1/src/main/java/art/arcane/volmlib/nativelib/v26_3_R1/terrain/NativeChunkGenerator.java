@@ -1,9 +1,11 @@
 package art.arcane.volmlib.nativelib.v26_3_R1.terrain;
 
+import art.arcane.volmlib.nativelib.minecraft26_2.terrain.NativeDragonCrystals;
 import art.arcane.volmlib.nativelib.minecraft26_2.terrain.NativeStandIns;
 import art.arcane.volmlib.nativelib.common.terrain.NativeGeneratorChain;
 import art.arcane.volmlib.nativelib.terrain.NativeBlockChangeSet;
 import art.arcane.volmlib.nativelib.terrain.NativeBukkitGeneratorContext;
+import art.arcane.volmlib.nativelib.terrain.NativeDragonCrystal;
 import art.arcane.volmlib.nativelib.terrain.NativeBiomeSourcePolicy;
 import art.arcane.volmlib.nativelib.terrain.NativeBiomeRegistry;
 import art.arcane.volmlib.nativelib.terrain.NativeGenerationRoute;
@@ -107,6 +109,7 @@ import net.minecraft.world.level.levelgen.WorldgenRandom;
 import net.minecraft.world.level.levelgen.XoroshiroRandomSource;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
+import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkAccess;
@@ -114,6 +117,7 @@ import net.minecraft.world.level.chunk.ChunkGenerator;
 import net.minecraft.world.level.chunk.ChunkGeneratorStructureState;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.minecraft.world.level.levelgen.blending.Blender;
+import net.minecraft.world.level.levelgen.feature.EndSpikeFeature;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.levelgen.structure.Structure;
 import net.minecraft.world.level.levelgen.structure.StructureSet;
@@ -146,10 +150,12 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BiFunction;
 import java.util.function.IntBinaryOperator;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 
-public class NativeChunkGenerator<C, D, P extends StructureStartPlan, O extends StructureOwnershipRecordView<O>, R extends NativeGenerationRoute> extends CustomChunkGenerator implements LongPredicate {
+public class NativeChunkGenerator<C, D, P extends StructureStartPlan, O extends StructureOwnershipRecordView<O>, R extends NativeGenerationRoute> extends CustomChunkGenerator implements LongPredicate, Supplier<List<EndSpikeFeature.EndSpike>>, BiFunction<List<EndCrystal>, Integer, Boolean> {
 
     private static final boolean PAPER_STRUCTURE_LOCATE_EVENT = supportsStructureLocateEvent(
             NativeChunkGenerator.class.getClassLoader());
@@ -619,6 +625,7 @@ public class NativeChunkGenerator<C, D, P extends StructureStartPlan, O extends 
             if (!allowsRoutedDiscreteGeneration(region.getChunk(center.x(), center.z()), ChunkStatus.SPAWN)) {
                 return;
             }
+            NativeDragonCrystals.generate(region, dragonCrystals());
             Holder<Biome> visibleBiome;
             if (!context.stacked()) {
                 visibleBiome = region.getBiome(center.getWorldPosition().atY(region.getMaxY()));
@@ -642,6 +649,25 @@ public class NativeChunkGenerator<C, D, P extends StructureStartPlan, O extends 
     public boolean test(long packedChunk) {
         return context.active()
                 && context.allowsChunkWrite(ChunkPos.getX(packedChunk), ChunkPos.getZ(packedChunk));
+    }
+
+    private List<NativeDragonCrystal> dragonCrystals() {
+        return runtimeLevel.dimensionType().hasEnderDragonFight() ? context.dragonCrystals() : List.of();
+    }
+
+    /** The places where the dragon fight counts crystals, or null where the game keeps its own. */
+    @Override
+    public List<EndSpikeFeature.EndSpike> get() {
+        List<NativeDragonCrystal> crystals = dragonCrystals();
+        return crystals.isEmpty() ? null : NativeDragonCrystals.spikes(crystals);
+    }
+
+    /** Whether this tick of the respawn of the dragon is done, or left to the game. */
+    @Override
+    public Boolean apply(List<EndCrystal> summoners, Integer time) {
+        List<NativeDragonCrystal> crystals = dragonCrystals();
+        return !crystals.isEmpty() && NativeDragonCrystals.summon(runtimeLevel, summoners, time, crystals,
+                crystal -> crystal.setPermanentlyInvulnerable(true));
     }
 
     private boolean ownsGeneration(ServerLevel level) {

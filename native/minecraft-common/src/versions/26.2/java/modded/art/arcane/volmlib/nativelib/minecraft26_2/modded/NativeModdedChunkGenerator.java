@@ -14,6 +14,7 @@ import art.arcane.volmlib.nativelib.minecraft26_2.modded.ModdedHeightmaps;
 import art.arcane.volmlib.nativelib.minecraft26_2.terrain.NativeTransitionColumn;
 import art.arcane.volmlib.nativelib.minecraft26_2.terrain.NativeTerrainHeightCache;
 import art.arcane.volmlib.nativelib.minecraft26_2.terrain.NativeBiomeCells;
+import art.arcane.volmlib.nativelib.minecraft26_2.terrain.NativeDragonCrystals;
 import art.arcane.volmlib.nativelib.minecraft26_2.terrain.NativeFeatureReplay;
 import art.arcane.volmlib.nativelib.minecraft26_2.terrain.NativeGenerationWriteGuard;
 import art.arcane.volmlib.nativelib.minecraft26_2.terrain.NativePrivateChunk;
@@ -23,6 +24,7 @@ import art.arcane.volmlib.nativelib.minecraft26_2.terrain.NativeStructureStartIn
 import art.arcane.volmlib.nativelib.minecraft26_2.terrain.NativeStructureReferenceRepair;
 import art.arcane.volmlib.nativelib.minecraft26_2.terrain.NativeStructureVanillaLocator;
 import art.arcane.volmlib.nativelib.terrain.NativeBlockState;
+import art.arcane.volmlib.nativelib.terrain.NativeDragonCrystal;
 import com.mojang.datafixers.util.Pair;
 import com.mojang.serialization.MapCodec;
 import net.minecraft.core.BlockPos;
@@ -755,6 +757,10 @@ public final class NativeModdedChunkGenerator<C, P extends StructureStartPlan, O
         return nativeStructures.worldCheckStructureShift(structureId, new ChunkPos(chunkX, chunkZ));
     }
 
+    List<NativeDragonCrystal> dragonCrystals(ServerLevel level) {
+        return policy.dragonCrystals(engine(level));
+    }
+
     @Override
     public void spawnOriginalMobs(WorldGenRegion region) {
         ChunkPos center = region.getCenter();
@@ -774,6 +780,7 @@ public final class NativeModdedChunkGenerator<C, P extends StructureStartPlan, O
             )) {
                 return;
             }
+            NativeDragonCrystals.generate(region, NativeEndWorlds.dragonCrystals(region.getLevel()));
             Registry<Biome> registry = region.registryAccess().lookupOrThrow(Registries.BIOME);
             spawnTables.initializeVanillaSpawnBiomes(registry);
             Holder<Biome> visibleBiome;

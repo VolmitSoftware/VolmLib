@@ -86,6 +86,50 @@
     }
   ],
   "files": {
+    "modded/art/arcane/volmlib/nativelib/minecraft26_2/modded/mixin/EndSpikesMixin.java": [
+      {
+        "pattern": "\\bEndSpikeFeature\\b",
+        "replacement": "SpikeFeature"
+      }
+    ],
+    "modded/art/arcane/volmlib/nativelib/minecraft26_2/modded/mixin/DragonSummonMixin.java": [
+      {
+        "pattern": "\\bDragonRespawnStage\\b",
+        "replacement": "DragonRespawnAnimation"
+      },
+      {
+        "pattern": "\\bEnderDragonFight\\b",
+        "replacement": "EndDragonFight"
+      },
+      {
+        "pattern": "int time, CallbackInfo callback",
+        "replacement": "int time, net.minecraft.core.BlockPos portal, CallbackInfo callback"
+      },
+      {
+        "pattern": "\\.setPermanentlyInvulnerable\\(",
+        "replacement": ".setInvulnerable("
+      }
+    ],
+    "art/arcane/volmlib/nativelib/minecraft26_2/terrain/NativeDragonCrystals.java": [
+      {
+        "pattern": "\\bEndSpikeFeature\\b",
+        "replacement": "SpikeFeature"
+      },
+      {
+        "pattern": "level\\.sendParticles\\(ParticleTypes\\.EXPLOSION_EMITTER, true, true, (.*)\\);",
+        "replacement": "level.players().forEach(player -> level.sendParticles(player, ParticleTypes.EXPLOSION_EMITTER, true, $1));"
+      }
+    ],
+    "modded/art/arcane/volmlib/nativelib/minecraft26_2/modded/NativeEndWorlds.java": [
+      {
+        "pattern": "level\\.dimensionType\\(\\)\\.hasEnderDragonFight\\(\\)",
+        "replacement": "net.minecraft.world.level.dimension.BuiltinDimensionTypes.END_EFFECTS.equals(level.dimensionType().effectsLocation())"
+      },
+      {
+        "pattern": "data/minecraft/ender_dragon_fight\\.dat",
+        "replacement": "data/ender_dragon_fight.dat"
+      }
+    ],
     "art/arcane/volmlib/nativelib/minecraft26_2/modded/NativeEntityRuntime.java": [
       {
         "pattern": "\\bENTITY_TYPE\\.getValue",

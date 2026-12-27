@@ -18,6 +18,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.resources.RegistryOps;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.ReloadableServerRegistries;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.datafix.DataFixTypes;
 import net.minecraft.util.datafix.DataFixers;
 import net.minecraft.world.level.levelgen.flat.FlatLevelGeneratorSettings;
@@ -32,6 +33,7 @@ import org.bukkit.craftbukkit.CraftWorld;
 import java.io.DataInputStream;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.lang.reflect.Field;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -125,7 +127,7 @@ public final class NativeSavedWorldGenerationImpl implements NativeSavedWorldGen
                 throw new IOException("Generation receipt requires a currently registered Paper world");
             }
             return new Receipt(this, world.getKey(), world.getUID(),
-                    key(craftWorld.getHandle().getTypeKey().identifier().toString()),
+                    ownStem(craftWorld.getHandle()),
                     craftWorld.getWorldPath().toAbsolutePath().normalize());
         }
 
@@ -366,6 +368,17 @@ public final class NativeSavedWorldGenerationImpl implements NativeSavedWorldGen
             String preset = stem.toString().equals("minecraft:the_nether") ? "minecraft:nether" : "minecraft:overworld";
             return codec.equals("minecraft:multi_noise") && Set.of("type", "preset").containsAll(source.keySet())
                     && text(source, "preset").equals(preset);
+        }
+    }
+
+    // The terrain hook makes getTypeKey answer End for every generated End; the saved settings know no such thing.
+    private static NamespacedKey ownStem(ServerLevel level) throws IOException {
+        try {
+            Field typeKey = ServerLevel.class.getDeclaredField("typeKey");
+            typeKey.setAccessible(true);
+            return key(((ResourceKey<?>) typeKey.get(level)).identifier().toString());
+        } catch (ReflectiveOperationException failure) {
+            throw new IOException("Generation receipt cannot read the stem of the loaded world", failure);
         }
     }
 

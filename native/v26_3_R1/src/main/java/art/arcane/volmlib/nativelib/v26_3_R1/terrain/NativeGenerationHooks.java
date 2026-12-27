@@ -13,7 +13,12 @@ import net.bytebuddy.asm.Advice;
 import net.bytebuddy.matcher.ElementMatchers;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.ChunkGenerator;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.WorldGenRegion;
+import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
+import net.minecraft.world.level.WorldGenLevel;
+import net.minecraft.world.level.dimension.end.DragonRespawnStage;
+import net.minecraft.world.level.levelgen.feature.EndSpikeFeature;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.ChunkPos;
 import java.util.function.LongPredicate;
@@ -24,6 +29,8 @@ import net.minecraft.world.level.levelgen.structure.pieces.PiecesContainer;
 import net.minecraft.world.level.levelgen.structure.structures.OceanMonumentStructure;
 
 import java.util.List;
+import java.util.function.BiFunction;
+import java.util.function.Supplier;
 
 public final class NativeGenerationHooks {
     private NativeGenerationHooks() {
@@ -43,6 +50,22 @@ public final class NativeGenerationHooks {
                 .make()
                 .load(WorldGenRegion.class.getClassLoader(), strategy);
         keepMonumentHeights(buddy, strategy);
+        moveDragonCrystals(buddy, strategy, generatorClassName);
+    }
+
+    /** Lets the dragon fight ask the generator where its crystals are, and leaves the island as it is when they return. */
+    static void moveDragonCrystals(ByteBuddy buddy, ClassReloadingStrategy strategy, String generatorClassName) {
+        buddy.redefine(EndSpikeFeature.class)
+                .visit(Advice.withCustomMapping().bind(GeneratorClassName.class, generatorClassName).to(SpikesAdvice.class)
+                        .on(ElementMatchers.named("getSpikesForLevel")))
+                .make()
+                .load(EndSpikeFeature.class.getClassLoader(), strategy);
+        Class<?> summoning = DragonRespawnStage.SUMMONING_PILLARS.getClass();
+        buddy.redefine(summoning)
+                .visit(Advice.withCustomMapping().bind(GeneratorClassName.class, generatorClassName).to(SummoningAdvice.class)
+                        .on(ElementMatchers.named("tick").and(ElementMatchers.takesArgument(3, int.class))))
+                .make()
+                .load(summoning.getClassLoader(), strategy);
     }
 
     /** The game makes a saved ocean monument anew at the height of a normal world, wherever it was. */
@@ -55,7 +78,7 @@ public final class NativeGenerationHooks {
 
     @Retention(RetentionPolicy.RUNTIME)
     @Target(ElementType.PARAMETER)
-    private @interface GeneratorClassName {
+    @interface GeneratorClassName {
     }
 
     private static class WorldGenerationWriteAdvice {
@@ -127,6 +150,38 @@ public final class NativeGenerationHooks {
                     throw new IllegalStateException("Could not move the rooms of a saved ocean monument", e);
                 }
             }
+        }
+    }
+
+    /** Generator classes are out of sight for the game, so the calls go through interfaces of Java. */
+    static class SpikesAdvice {
+        @Advice.OnMethodEnter(skipOn = Advice.OnNonDefaultValue.class)
+        static List<?> enter(@Advice.Argument(0) WorldGenLevel level, @GeneratorClassName String generatorClassName) {
+            if (!(level instanceof ServerLevel world)) {
+                return null;
+            }
+            ChunkGenerator generator = world.getChunkSource().getGenerator();
+            return generator.getClass().getName().equals(generatorClassName) && generator instanceof Supplier<?> crystals
+                    ? (List<?>) crystals.get() : null;
+        }
+
+        @Advice.OnMethodExit
+        @SuppressWarnings("unchecked")
+        static void exit(@Advice.Enter List<?> own, @Advice.Return(readOnly = false) List<EndSpikeFeature.EndSpike> spikes) {
+            if (own != null) {
+                spikes = (List<EndSpikeFeature.EndSpike>) own;
+            }
+        }
+    }
+
+    static class SummoningAdvice {
+        @Advice.OnMethodEnter(skipOn = Advice.OnNonDefaultValue.class)
+        @SuppressWarnings("unchecked")
+        static boolean enter(@Advice.Argument(0) ServerLevel level, @Advice.Argument(2) List<EndCrystal> summoners,
+                             @Advice.Argument(3) int time, @GeneratorClassName String generatorClassName) {
+            ChunkGenerator generator = level.getChunkSource().getGenerator();
+            return generator.getClass().getName().equals(generatorClassName) && generator instanceof BiFunction<?, ?, ?> crystals
+                    && ((BiFunction<List<EndCrystal>, Integer, Boolean>) crystals).apply(summoners, time);
         }
     }
 

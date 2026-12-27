@@ -158,8 +158,12 @@ public final class NativeModdedServer {
     }
 
     public Path dimensionFolder(String dimension) {
+        return dimensionFolder(root(), dimension);
+    }
+
+    public static Path dimensionFolder(Path worldRoot, String dimension) {
         return DimensionType.getStorageFolder(
-                ResourceKey.create(Registries.DIMENSION, Identifier.parse(dimension)), root());
+                ResourceKey.create(Registries.DIMENSION, Identifier.parse(dimension)), worldRoot);
     }
 
     public boolean owns(NativeWorld world) {
