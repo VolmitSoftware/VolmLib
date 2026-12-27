@@ -56,6 +56,18 @@ public final class NativeContainerLoot {
                 .lookupOrThrow(Registries.LOOT_TABLE).getOrThrow(key).value());
     }
 
+    /** Leaves the loot to the game, which rolls the table when the container is opened; false when it cannot. */
+    public boolean keep(String name, long seed) {
+        ResourceKey<LootTable> key = resolveNativeKey(name, candidate -> hasNativeTable(level, candidate));
+        BlockEntity blockEntity = level.getBlockEntity(pos);
+        if (key == null || !(blockEntity instanceof RandomizableContainer container) || !container.isEmpty()) {
+            return false;
+        }
+        container.setLootTable(key, seed);
+        blockEntity.setChanged();
+        return true;
+    }
+
     public Session open() {
         Container container = resolveContainer(level, pos, state);
         return container == null ? null : new Session(container);
