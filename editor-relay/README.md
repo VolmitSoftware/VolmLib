@@ -145,10 +145,10 @@ gcloud run deploy gloss-relay --project gloss-editor --region us-central1 \
 
 ```sh
 relay=https://gloss-relay-437930007071.us-central1.run.app
-while read -r path page; do
+while read -r route page; do
   curl --http1.1 -s -o /dev/null -m 5 -w "%{http_code} $page\n" \
     -H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' \
-    -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' -H "Origin: $page" "$relay$path"
+    -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' -H "Origin: $page" "$relay$route"
 done <<'PAGES'
 /app https://gloss.volmitsoftware.com
 /app https://animus.volmitsoftware.com
