@@ -1,6 +1,7 @@
 package art.arcane.volmlib.nativelib.minecraft26_2.modded;
 
 import art.arcane.volmlib.nativelib.terrain.NativeWorld;
+import io.netty.channel.local.LocalAddress;
 import net.minecraft.commands.CommandSource;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.CommandPermissionLevels;
@@ -12,6 +13,8 @@ import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.phys.Vec3;
 
+import java.net.InetSocketAddress;
+import java.net.SocketAddress;
 import java.util.UUID;
 import java.util.function.Supplier;
 
@@ -69,6 +72,22 @@ public final class NativeCommandSource {
 
     public boolean isGameMaster() {
         return Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS).test(source);
+    }
+
+    /** Operator level 4, which the console has too. */
+    public boolean isOwner() {
+        return Commands.hasPermission(CommandPermissionLevels.LEVEL_OWNERS).test(source);
+    }
+
+    /** Whether the player sits at the server's own computer: the single player, a LAN host, or a connection over loopback. */
+    public boolean isLocal() {
+        ServerPlayer player = source.getPlayer();
+        if (player == null) {
+            return false;
+        }
+        SocketAddress address = player.connection.getRemoteAddress();
+        return address instanceof LocalAddress
+                || address instanceof InetSocketAddress remote && remote.getAddress() != null && remote.getAddress().isLoopbackAddress();
     }
 
     public void execute(Runnable action) {

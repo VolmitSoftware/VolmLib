@@ -260,6 +260,50 @@ class EditorRelayClientTest {
         assertFalse(stream.sink().send(event(1)));
     }
 
+    @Test
+    void idle_relayThatAnswersNothing_isLeftAndDialledAgain() throws Exception {
+        FakeRelay.Session session = connect(handler, settings(64), Duration.ofMillis(900));
+        session.silent = true;
+        assertTrue(session.awaitClosed(WAIT));
+        relay.accept(WAIT).register(ANIMUS, NONCE);
+        awaitRegistered();
+    }
+
+    private FakeHandler.Stream openStream(FakeRelay.Session session, CountDownLatch closed) throws Exception {
+        session.send(request(7, "GET", "/v1/events"));
+        FakeHandler.Stream stream = handler.streams.poll(5, TimeUnit.SECONDS);
+        assertNotNull(stream);
+        stream.opened().complete(new EditorEventStream(EditorResponse.json(200, new JsonObject()), closed::countDown));
+        assertEquals("response", session.next(WAIT).get("type").getAsString());
+        return stream;
+    }
+
+    @Test
+    void eventStream_eventOverTheFrameLimit_closesTheStream() throws Exception {
+        FakeRelay.Session session = connect();
+        CountDownLatch closed = new CountDownLatch(1);
+        FakeHandler.Stream stream = openStream(session, closed);
+        JsonObject huge = event(1);
+        huge.addProperty("padding", "x".repeat(1024 * 1024));
+        assertFalse(stream.sink().send(huge));
+        JsonObject close = session.next(WAIT);
+        assertEquals("close", close.get("type").getAsString());
+        assertEquals(7, close.get("id").getAsLong());
+        assertTrue(closed.await(5, TimeUnit.SECONDS));
+    }
+
+    @Test
+    void close_sendsWhatIsQueuedFirst() throws Exception {
+        FakeRelay.Session session = connect();
+        FakeHandler.Stream stream = openStream(session, new CountDownLatch(1));
+        for (int number = 0; number < 100; number++) assertTrue(stream.sink().send(event(number)));
+        stream.sink().close();
+        client.close();
+        for (int number = 0; number < 100; number++) assertEquals(event(number), session.next(WAIT).getAsJsonObject("event"));
+        assertEquals("close", session.next(WAIT).get("type").getAsString());
+        assertTrue(session.awaitClosed(WAIT));
+    }
+
     /** Records calls and lets each test answer them. */
     private static final class FakeHandler implements EditorRequestHandler {
         record Call(EditorRequest request, CompletableFuture<EditorResponse> response) {}

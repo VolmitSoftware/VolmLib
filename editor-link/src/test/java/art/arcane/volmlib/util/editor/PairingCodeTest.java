@@ -22,7 +22,8 @@ class PairingCodeTest {
     private final EditorIdentity identity = EditorIdentity.generate();
 
     private PairingCode animus(Optional<String> direct, Optional<String> relay) {
-        return new PairingCode(ANIMUS, direct, relay, identity.fingerprint(), identity.serverKey(), TOKEN_ID, SECRET, EXPIRES, Optional.of("laptop"), Optional.of("Survival"));
+        return new PairingCode(ANIMUS, direct, relay, identity.fingerprint(), identity.serverKey(), TOKEN_ID, SECRET, EXPIRES, Optional.of("laptop"), Optional.of("Survival"),
+                List.of("read"), List.of());
     }
 
     private PairingCode gloss(List<String> scopes, List<String> folders) {
@@ -50,7 +51,7 @@ class PairingCodeTest {
         assertTrue(encoded.startsWith("ANM1."), encoded);
         assertEquals(code, decoded);
         assertArrayEquals(encoded.getBytes(StandardCharsets.US_ASCII), decoded.encode().getBytes(StandardCharsets.US_ASCII));
-        assertEquals(List.of("v", "directUrl", "relayUrl", "fingerprint", "serverKey", "tokenId", "secret", "expiresAt", "label", "serverName"),
+        assertEquals(List.of("v", "directUrl", "relayUrl", "fingerprint", "serverKey", "tokenId", "secret", "expiresAt", "label", "serverName", "scopes"),
                 List.copyOf(payload(ANIMUS, encoded).keySet()));
     }
 
@@ -76,7 +77,7 @@ class PairingCodeTest {
     }
 
     @Test
-    void grant_gloss_requiresScopes() throws Exception {
+    void decode_withoutScopes_refused() throws Exception {
         assertThrows(IllegalArgumentException.class, () -> gloss(List.of(), List.of("shop")));
         JsonObject payload = payload(GLOSS, gloss(List.of("read"), List.of()).encode());
         payload.remove("scopes");
@@ -85,17 +86,6 @@ class PairingCodeTest {
         assertEquals("$.scopes: at least one scope", refusal(GLOSS, code(GLOSS, payload.toString())));
         payload.addProperty("scopes", "read");
         assertEquals("$.scopes: expected an array of strings", refusal(GLOSS, code(GLOSS, payload.toString())));
-    }
-
-    @Test
-    void grant_animus_refusesScopesAndFolders() throws Exception {
-        assertThrows(IllegalArgumentException.class, () -> new PairingCode(ANIMUS, Optional.of("https://mc.example.com"), Optional.empty(), identity.fingerprint(),
-                identity.serverKey(), TOKEN_ID, SECRET, EXPIRES, Optional.empty(), Optional.empty(), List.of("read"), List.of()));
-        assertThrows(IllegalArgumentException.class, () -> new PairingCode(ANIMUS, Optional.of("https://mc.example.com"), Optional.empty(), identity.fingerprint(),
-                identity.serverKey(), TOKEN_ID, SECRET, EXPIRES, Optional.empty(), Optional.empty(), List.of(), List.of("shop")));
-        JsonObject payload = payload(ANIMUS, animus(Optional.of("https://mc.example.com"), Optional.empty()).encode());
-        payload.add("scopes", new JsonArray());
-        assertEquals("$.scopes: unknown field", refusal(ANIMUS, code(ANIMUS, payload.toString())));
     }
 
     @Test

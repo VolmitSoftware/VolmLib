@@ -8,6 +8,7 @@ import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
 import net.minecraft.network.chat.TextColor;
 
+import java.net.URI;
 import java.util.function.UnaryOperator;
 
 public final class NativeCommandText {
@@ -82,6 +83,10 @@ public final class NativeCommandText {
 
         public TextStyle copyToClipboard(String text) {
             return new TextStyle(value.withClickEvent(new ClickEvent.CopyToClipboard(text)));
+        }
+
+        public TextStyle openUrl(String url) {
+            return new TextStyle(value.withClickEvent(new ClickEvent.OpenUrl(URI.create(url))));
         }
 
         public TextStyle runCommand(String command) {

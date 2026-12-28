@@ -26,6 +26,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.Duration;
 import java.util.ArrayDeque;
 import java.util.Arrays;
 import java.util.Base64;
@@ -44,6 +45,7 @@ import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.zip.GZIPOutputStream;
 import javax.net.ssl.SSLContext;
@@ -72,6 +74,8 @@ public final class EditorListener implements AutoCloseable {
      */
     private static final int OPEN_BODY_MILLIS = 5_000, BODY_MILLIS = 30_000, BODY_BYTES_PER_MILLI = 16;
     private static final int HANDSHAKE_MILLIS = 10_000, AUTH_MILLIS = 10_000;
+    /** After a connection could not be taken, such as with too many open files. */
+    private static final Duration ACCEPT_PAUSE = Duration.ofMillis(500);
     /** Keeps null members: documents carry them on purpose, such as an emptied slot's {@code "item": null}. */
     private static final Gson GSON = new GsonBuilder().serializeNulls().disableHtmlEscaping().create();
     private static final String WEBSOCKET_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
@@ -87,7 +91,7 @@ public final class EditorListener implements AutoCloseable {
     private volatile ServerSocket server;
     private volatile boolean closed;
 
-    /** {@code dataDirectory} is where relative TLS file names resolve; {@code log} hears that the listener stopped. */
+    /** {@code dataDirectory} is where relative TLS file names resolve; {@code log} hears that connections cannot be taken. */
     public EditorListener(EditorProduct product, ListenerSettings settings, Path dataDirectory, EditorRequestHandler handler, Consumer<String> log) {
         this.product = Objects.requireNonNull(product);
         this.settings = Objects.requireNonNull(settings);
@@ -115,7 +119,7 @@ public final class EditorListener implements AutoCloseable {
         socket.setReuseAddress(true);
         socket.bind(new InetSocketAddress(address, current.port()), 128);
         server = socket;
-        Thread.ofPlatform().daemon().name(product.thread("listener")).start(this::accept);
+        Thread.ofPlatform().daemon().name(product.thread("listener")).start(() -> accept(socket::accept, () -> !closed && !socket.isClosed(), this::take, log, ACCEPT_PAUSE));
     }
 
     /** A settings change that keeps the socket: body limits and trusted proxies apply to the next request. */
@@ -151,46 +155,58 @@ public final class EditorListener implements AutoCloseable {
         for (Socket connection : open) closeQuietly(connection);
     }
 
-    private void accept() {
-        while (!closed) {
-            Socket socket;
+    /** Waits for the next connection. */
+    @FunctionalInterface
+    interface Door {
+        Socket next() throws IOException;
+    }
+
+    /** Takes connections until the listener closes. A failure is logged once until one gets through, and tried again after the pause. */
+    static void accept(Door door, BooleanSupplier open, Consumer<Socket> take, Consumer<String> log, Duration pause) {
+        boolean failing = false;
+        while (open.getAsBoolean()) {
             try {
-                ServerSocket current = server;
-                if (current == null) return;
-                socket = current.accept();
-            } catch (IOException stopped) {
-                if (!closed) log.accept("Editor listener stopped accepting: " + stopped.getMessage());
-                return;
+                take.accept(door.next());
+                failing = false;
+            } catch (IOException | RuntimeException | Error failure) {
+                if (!open.getAsBoolean()) return;
+                if (!failing) log.accept("Editor listener cannot take connections: " + failure.getMessage() + "; it keeps trying");
+                failing = true;
+                try { Thread.sleep(pause); }
+                catch (InterruptedException stopped) { return; }
             }
-            String address = EditorAddresses.key(socket.getInetAddress());
-            boolean counted = !settings.trustsProxy(socket.getInetAddress());
-            if (!connections.tryAcquire()) {
-                refuse(socket, "The editor listener has its maximum of connections open.");
-                continue;
-            }
-            if (counted && perAddress.merge(address, 1, Integer::sum) > CONNECTIONS_PER_ADDRESS) {
-                leave(address);
-                connections.release();
-                refuse(socket, "This address has its maximum of " + CONNECTIONS_PER_ADDRESS + " editor connections open.");
-                continue;
-            }
-            open.add(socket);
-            if (closed) {
+        }
+    }
+
+    private void take(Socket socket) {
+        String address = EditorAddresses.key(socket.getInetAddress());
+        boolean counted = !settings.trustsProxy(socket.getInetAddress());
+        if (!connections.tryAcquire()) {
+            refuse(socket, "The editor listener has its maximum of connections open.");
+            return;
+        }
+        if (counted && perAddress.merge(address, 1, Integer::sum) > CONNECTIONS_PER_ADDRESS) {
+            leave(address);
+            connections.release();
+            refuse(socket, "This address has its maximum of " + CONNECTIONS_PER_ADDRESS + " editor connections open.");
+            return;
+        }
+        open.add(socket);
+        if (closed) {
+            open.remove(socket);
+            if (counted) leave(address);
+            connections.release();
+            closeQuietly(socket);
+            return;
+        }
+        Thread.ofVirtual().name(product.thread("connection")).start(() -> {
+            try { serve(socket); }
+            finally {
                 open.remove(socket);
                 if (counted) leave(address);
                 connections.release();
-                closeQuietly(socket);
-                return;
             }
-            Thread.ofVirtual().name(product.thread("connection")).start(() -> {
-                try { serve(socket); }
-                finally {
-                    open.remove(socket);
-                    if (counted) leave(address);
-                    connections.release();
-                }
-            });
-        }
+        });
     }
 
     private void leave(String address) { perAddress.computeIfPresent(address, (String key, Integer count) -> count <= 1 ? null : count - 1); }

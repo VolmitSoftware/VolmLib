@@ -116,6 +116,8 @@ final class FakeRelay implements AutoCloseable {
         private final Socket socket;
         private final OutputStream output;
         private final BlockingQueue<String> received = new LinkedBlockingQueue<>();
+        /** Stays open and answers nothing, like a relay that went away without closing. */
+        volatile boolean silent;
         private volatile boolean closed;
 
         private Session(Socket socket) throws IOException {
@@ -144,7 +146,7 @@ final class FakeRelay implements AutoCloseable {
                         break;
                     }
                     if (opcode == 0x9) {
-                        writeFrame(0xA, payload);
+                        if (!silent) writeFrame(0xA, payload);
                         continue;
                     }
                     if (opcode == 0xA) continue;

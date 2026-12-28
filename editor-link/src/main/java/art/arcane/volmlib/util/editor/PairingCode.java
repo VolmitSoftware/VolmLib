@@ -24,15 +24,15 @@ import java.util.Set;
 
 /**
  * The pairing code in a pairing link: the product's prefix ({@code ANM1.}) followed by the payload JSON in base64url
- * without padding. The browser receives it only in the URL fragment. Fields keep the payload schema's order; a product
- * whose codes carry the grant adds {@code scopes} (never empty) and {@code folders} (left out when empty) last.
+ * without padding. The browser receives it only in the URL fragment. Fields keep the payload schema's order; {@code folders}
+ * is left out when the pairing reaches all of them.
  */
 public record PairingCode(EditorProduct product, Optional<String> directUrl, Optional<String> relayUrl, String fingerprint, String serverKey,
                           String tokenId, String secret, Instant expiresAt, Optional<String> label, Optional<String> serverName,
                           List<String> scopes, List<String> folders) {
     public static final int VERSION = 1, MAXIMUM_CODE_LENGTH = 4096;
-    private static final List<String> FIELDS = List.of("v", "directUrl", "relayUrl", "fingerprint", "serverKey", "tokenId", "secret", "expiresAt", "label", "serverName");
-    private static final List<String> GRANT_FIELDS = List.of("scopes", "folders");
+    private static final List<String> FIELDS = List.of("v", "directUrl", "relayUrl", "fingerprint", "serverKey", "tokenId", "secret", "expiresAt", "label", "serverName",
+            "scopes", "folders");
     private static final Set<String> LOOPBACK = Set.of("127.0.0.1", "localhost");
     private static final String KEY = "[A-Za-z0-9_-]{43}";
     private static final Gson GSON = new GsonBuilder().disableHtmlEscaping().create();
@@ -50,14 +50,7 @@ public record PairingCode(EditorProduct product, Optional<String> directUrl, Opt
         serverName.ifPresent((String text) -> { if (text.length() > 128) throw new IllegalArgumentException("$.serverName: at most 128 characters"); });
         scopes = List.copyOf(scopes);
         folders = List.copyOf(folders);
-        if (product.pairingCarriesGrant() && scopes.isEmpty()) throw new IllegalArgumentException("$.scopes: at least one scope");
-        if (!product.pairingCarriesGrant() && (!scopes.isEmpty() || !folders.isEmpty())) throw new IllegalArgumentException("$: " + product.name() + " pairing codes carry no scopes or folders");
-    }
-
-    /** A code that carries no grant. */
-    public PairingCode(EditorProduct product, Optional<String> directUrl, Optional<String> relayUrl, String fingerprint, String serverKey, String tokenId,
-                       String secret, Instant expiresAt, Optional<String> label, Optional<String> serverName) {
-        this(product, directUrl, relayUrl, fingerprint, serverKey, tokenId, secret, expiresAt, label, serverName, List.of(), List.of());
+        if (scopes.isEmpty()) throw new IllegalArgumentException("$.scopes: at least one scope");
     }
 
     /** {@code sha256:<hex>} of the raw public key, as the relay registers the server. */
@@ -81,7 +74,7 @@ public record PairingCode(EditorProduct product, Optional<String> directUrl, Opt
             throw new IllegalArgumentException("$: the pairing payload is not one JSON object");
         }
         for (String key : object.keySet())
-            if (!FIELDS.contains(key) && !(product.pairingCarriesGrant() && GRANT_FIELDS.contains(key))) throw new IllegalArgumentException("$." + key + ": unknown field");
+            if (!FIELDS.contains(key)) throw new IllegalArgumentException("$." + key + ": unknown field");
         JsonElement version = object.get("v");
         if (version == null || !version.isJsonPrimitive() || !version.getAsJsonPrimitive().isNumber() || version.getAsDouble() != VERSION)
             throw new IllegalArgumentException("$.v: expected " + VERSION);
@@ -109,10 +102,8 @@ public record PairingCode(EditorProduct product, Optional<String> directUrl, Opt
         object.addProperty("expiresAt", expiresAt.toString());
         label.ifPresent((String text) -> object.addProperty("label", text));
         serverName.ifPresent((String text) -> object.addProperty("serverName", text));
-        if (product.pairingCarriesGrant()) {
-            object.add("scopes", array(scopes));
-            if (!folders.isEmpty()) object.add("folders", array(folders));
-        }
+        object.add("scopes", array(scopes));
+        if (!folders.isEmpty()) object.add("folders", array(folders));
         return object;
     }
 

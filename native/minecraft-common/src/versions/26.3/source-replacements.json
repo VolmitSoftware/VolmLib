@@ -15,6 +15,10 @@
     {
       "pattern": "\\bCommandPermissionLevels\\.LEVEL_GAMEMASTERS\\b",
       "replacement": "Commands.LEVEL_GAMEMASTERS"
+    },
+    {
+      "pattern": "\\bCommandPermissionLevels\\.LEVEL_OWNERS\\b",
+      "replacement": "Commands.LEVEL_OWNERS"
     }
   ]
 }

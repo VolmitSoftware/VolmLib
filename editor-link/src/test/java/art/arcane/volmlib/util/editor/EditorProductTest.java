@@ -31,10 +31,10 @@ class EditorProductTest {
 
     @Test
     void constructor_malformedNames_refused() {
-        assertThrows(IllegalArgumentException.class, () -> new EditorProduct("animus", "anm_", "ANM1.", "/x", false));
-        assertThrows(IllegalArgumentException.class, () -> new EditorProduct("Animus Two", "anm_", "ANM1.", "/x", false));
-        assertThrows(IllegalArgumentException.class, () -> new EditorProduct("Animus", "anm", "ANM1.", "/x", false));
-        assertThrows(IllegalArgumentException.class, () -> new EditorProduct("Animus", "anm_", "ANM1", "/x", false));
-        assertThrows(NullPointerException.class, () -> new EditorProduct("Animus", "anm_", "ANM1.", null, false));
+        assertThrows(IllegalArgumentException.class, () -> new EditorProduct("animus", "anm_", "ANM1.", "/x"));
+        assertThrows(IllegalArgumentException.class, () -> new EditorProduct("Animus Two", "anm_", "ANM1.", "/x"));
+        assertThrows(IllegalArgumentException.class, () -> new EditorProduct("Animus", "anm", "ANM1.", "/x"));
+        assertThrows(IllegalArgumentException.class, () -> new EditorProduct("Animus", "anm_", "ANM1", "/x"));
+        assertThrows(NullPointerException.class, () -> new EditorProduct("Animus", "anm_", "ANM1.", null));
     }
 }

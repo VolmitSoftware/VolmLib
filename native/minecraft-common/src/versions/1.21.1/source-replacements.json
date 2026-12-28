@@ -256,6 +256,10 @@
       {
         "pattern": "Commands\\.hasPermission\\(Commands\\.LEVEL_GAMEMASTERS\\)\\.test\\(source\\)",
         "replacement": "source.hasPermission(Commands.LEVEL_GAMEMASTERS)"
+      },
+      {
+        "pattern": "Commands\\.hasPermission\\(Commands\\.LEVEL_OWNERS\\)\\.test\\(source\\)",
+        "replacement": "source.hasPermission(Commands.LEVEL_OWNERS)"
       }
     ],
     "modded/art/arcane/volmlib/nativelib/minecraft26_2/modded/NativeModdedChunkGenerator.java": [
@@ -764,6 +768,10 @@
       {
         "pattern": "new\\ ClickEvent\\.CopyToClipboard\\(text\\)",
         "replacement": "new ClickEvent(ClickEvent.Action.COPY_TO_CLIPBOARD, text)"
+      },
+      {
+        "pattern": "new\\ ClickEvent\\.OpenUrl\\(URI\\.create\\(url\\)\\)",
+        "replacement": "new ClickEvent(ClickEvent.Action.OPEN_URL, url)"
       },
       {
         "pattern": "new\\ ClickEvent\\.RunCommand\\(command\\)",

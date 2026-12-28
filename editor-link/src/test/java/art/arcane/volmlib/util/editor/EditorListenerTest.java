@@ -25,12 +25,14 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.net.http.WebSocket;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.KeyStore;
 import java.security.cert.X509Certificate;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -289,6 +291,31 @@ class EditorListenerTest {
         assertNull(handler.sinks.poll());
     }
 
+    @Test
+    void connections_trustedProxy_holdsMoreThanOneAddress() throws Exception {
+        start(plain(List.of("127.0.0.1")));
+        List<Socket> idle = new ArrayList<>();
+        try {
+            for (int index = 0; index <= EditorListener.CONNECTIONS_PER_ADDRESS; index++) idle.add(new Socket("127.0.0.1", listener.port()));
+            assertEquals(200, get("/animus/v1/x", "").status());
+        } finally {
+            for (Socket socket : idle) socket.close();
+        }
+    }
+
+    @Test
+    void websocket_authFrameTooLate_closes4401DespitePings() throws Exception {
+        start(plain(List.of()));
+        EventSocket socket = socket();
+        long started = System.nanoTime();
+        while (!socket.closed().isDone() && System.nanoTime() - started < TimeUnit.SECONDS.toNanos(14)) {
+            socket.socket().sendPing(ByteBuffer.allocate(4));
+            Thread.sleep(1000);
+        }
+        assertEquals(4401, socket.closed().get(1, TimeUnit.SECONDS));
+        assertTrue(System.nanoTime() - started < TimeUnit.SECONDS.toNanos(12));
+    }
+
     private record EventSocket(WebSocket socket, BlockingQueue<String> frames, CompletableFuture<Integer> closed) {}
 
     private EventSocket socket() throws Exception {
@@ -321,7 +348,7 @@ class EditorListenerTest {
     }
 
     /** TLS settings from a self-signed EC certificate made with keytool and written as PEM into the data folder. */
-    private ListenerSettings tls() throws Exception {
+    private ListenerSettings tls(int connections) throws Exception {
         Path store = directory.resolve("tls.p12");
         char[] password = "changeit".toCharArray();
         Process keytool = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "keytool").toString(), "-genkeypair", "-alias", "editor", "-keyalg", "EC",
@@ -335,12 +362,12 @@ class EditorListenerTest {
         Files.writeString(directory.resolve("certificate.pem"),
                 "-----BEGIN CERTIFICATE-----\n" + pem.encodeToString(keys.getCertificate("editor").getEncoded()) + "\n-----END CERTIFICATE-----\n");
         Files.writeString(directory.resolve("key.pem"), "-----BEGIN PRIVATE KEY-----\n" + pem.encodeToString(keys.getKey("editor", password).getEncoded()) + "\n-----END PRIVATE KEY-----\n");
-        return new ListenerSettings("127.0.0.1", 0, "certificate.pem", "key.pem", 64, List.of(), 16384, "", 0);
+        return new ListenerSettings("127.0.0.1", 0, "certificate.pem", "key.pem", connections, List.of(), 16384, "", 0);
     }
 
     @Test
     void tls_pemFiles_serveHttps() throws Exception {
-        start(tls());
+        start(tls(64));
         assertTrue(listener.describe().contains("(https)"), listener.describe());
         SSLContext trustAll = SSLContext.getInstance("TLS");
         trustAll.init(null, new TrustManager[]{new TrustAll()}, null);
@@ -355,13 +382,23 @@ class EditorListenerTest {
 
     @Test
     void tls_trickledHandshake_cutOffWithinItsDeadline() throws Exception {
-        start(tls());
+        start(tls(64));
         byte[] hello = new byte[64];
         System.arraycopy(new byte[]{0x16, 0x03, 0x01, 0x02, 0x00, 0x01, 0x00, 0x01, (byte) 0xfc, 0x03, 0x03}, 0, hello, 0, 11);
         try (Socket client = new Socket("127.0.0.1", listener.port())) {
             long started = System.nanoTime();
             assertTrue(trickle(client, hello, 12), "a handshake that trickles in under the read timeout is dropped within its deadline");
             assertTrue(System.nanoTime() - started < TimeUnit.SECONDS.toNanos(12));
+        }
+    }
+
+    @Test
+    void tls_connectionPastTheLimit_closedWithoutAHandshake() throws Exception {
+        start(tls(1));
+        try (Socket first = new Socket("127.0.0.1", listener.port()); Socket refused = new Socket("127.0.0.1", listener.port())) {
+            long started = System.nanoTime();
+            assertTrue(first.isConnected() && trickle(refused, new byte[]{0x16, 0x03}, 2));
+            assertTrue(System.nanoTime() - started < TimeUnit.SECONDS.toNanos(1));
         }
     }
 

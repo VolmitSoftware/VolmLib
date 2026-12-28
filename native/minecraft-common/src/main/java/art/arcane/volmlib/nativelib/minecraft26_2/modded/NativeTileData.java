@@ -159,8 +159,7 @@ public final class NativeTileData implements Cloneable {
     }
 
     public String snbt() {
-        Object value = tileProperties.get(NBT_PROPERTY);
-        return value == null ? null : value.toString();
+        return tileProperties.get(NBT_PROPERTY) instanceof String snbt ? snbt : null;
     }
 
     public boolean apply(BlockEntity blockEntity, ServerLevel level) throws Exception {

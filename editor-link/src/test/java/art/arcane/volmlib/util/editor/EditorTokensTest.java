@@ -151,6 +151,33 @@ class EditorTokensTest {
     }
 
     @Test
+    void authenticate_clockPutBack_endsTheExtraTime() throws Exception {
+        EditorTokens<String> tokens = tokens();
+        String text = issue(tokens, grant());
+        Instant right = clock.instant();
+        clock.advance(Duration.ofDays(5));
+        tokens.authenticate(text);
+        tokens.confirmAdmin(id(text));
+        clock.set(right);
+        assertEquals(right.plus(Duration.ofDays(7)), tokens.authenticate(text).expires());
+        assertEquals(right.plus(Duration.ofDays(7)), tokens(ANIMUS).find(id(text)).orElseThrow().expires());
+        tokens.confirmAdmin(id(text));
+        assertEquals(right, tokens.find(id(text)).orElseThrow().adminChecked());
+    }
+
+    @Test
+    void openPairings_clockPutBack_lastsTenMinutesAtMost() throws Exception {
+        EditorTokens<String> tokens = tokens();
+        Instant right = clock.instant();
+        clock.advance(Duration.ofDays(365));
+        tokens.pair(grant());
+        clock.set(right);
+        assertEquals(right.plus(EditorTokens.PAIRING_LIFETIME), tokens.openPairings().getFirst().expires());
+        clock.advance(EditorTokens.PAIRING_LIFETIME);
+        assertEquals(List.of(), tokens.openPairings());
+    }
+
+    @Test
     void authenticate_shortLifetime_writesAfterAQuarterOfIt() throws Exception {
         EditorTokens<String> tokens = tokens();
         String text = issue(tokens, grant(Duration.ofMinutes(20), "read"));

@@ -2,6 +2,7 @@ package art.arcane.volmlib.nativelib.minecraft26_2.modded;
 
 import art.arcane.volmlib.nativelib.terrain.NativeWorld;
 import art.arcane.volmlib.nativelib.minecraft26_2.terrain.NativeRegistryDefinitions;
+import com.mojang.authlib.GameProfile;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.resources.Identifier;
@@ -9,6 +10,7 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.players.NameAndId;
 import net.minecraft.world.level.dimension.DimensionType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.storage.LevelResource;
@@ -17,6 +19,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -127,6 +130,28 @@ public final class NativeModdedServer {
     public NativeProtocolPlayer player(UUID id) {
         ServerPlayer player = server.getPlayerList().getPlayer(id);
         return player == null ? null : NativeProtocolPlayer.fromHandle(player);
+    }
+
+    /** The player's operator level, 0 to 4, online or not. Call on the server thread. */
+    public int operatorLevel(UUID id) {
+        ServerPlayer player = server.getPlayerList().getPlayer(id);
+        GameProfile owner = server.getSingleplayerProfile();
+        // The single player is recognised by name, everybody else by id.
+        NameAndId identity = player != null ? player.nameAndId() : owner != null && owner.id().equals(id) ? new NameAndId(owner) : new NameAndId(id, "");
+        return server.getProfilePermissions(identity).level().id();
+    }
+
+    /** The name of a player who is online or was here before. */
+    public Optional<String> playerName(UUID id) {
+        return server.services().nameToIdCache().get(id).map(NameAndId::name);
+    }
+
+    public String motd() {
+        return server.getMotd();
+    }
+
+    public Path folder() {
+        return server.getServerDirectory();
     }
 
     public boolean generateStructures() {

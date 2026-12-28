@@ -30,8 +30,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 /** Products, a settable clock, a JSON token layout and a controllable durable write shared by the editor-link tests. */
 public final class EditorFixtures {
-    public static final EditorProduct ANIMUS = new EditorProduct("Animus", "anm_", "ANM1.", "/animus editor pair", false);
-    public static final EditorProduct GLOSS = new EditorProduct("Gloss", "gls_", "GLS1.", "/gloss editor pair", true);
+    public static final EditorProduct ANIMUS = new EditorProduct("Animus", "anm_", "ANM1.", "/animus editor pair");
+    public static final EditorProduct GLOSS = new EditorProduct("Gloss", "gls_", "GLS1.", "/gloss editor pair");
     private static final byte[] ED25519_SPKI_PREFIX = HexFormat.of().parseHex("302a300506032b6570032100");
 
     private EditorFixtures() {}

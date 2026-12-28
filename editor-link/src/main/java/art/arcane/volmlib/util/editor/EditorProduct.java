@@ -7,10 +7,9 @@ import java.util.Objects;
  * The names one product's editor link uses on the wire. {@code name} gives the API base ({@code /animus}), the header
  * prefix ({@code X-Animus-}) and the relay signature prefixes ({@code animus-relay/1 }, {@code animus-editor-proof/1 }).
  * {@code tokenPrefix} starts every bearer token ({@code anm_}); {@code pairingPrefix} starts every pairing code
- * ({@code ANM1.}). {@code pairCommand} is what refusals tell the user to run for a new link. {@code pairingCarriesGrant}:
- * pairing codes also list the granted scopes and folders.
+ * ({@code ANM1.}). {@code pairCommand} is what refusals tell the user to run for a new link.
  */
-public record EditorProduct(String name, String tokenPrefix, String pairingPrefix, String pairCommand, boolean pairingCarriesGrant) {
+public record EditorProduct(String name, String tokenPrefix, String pairingPrefix, String pairCommand) {
     public EditorProduct {
         if (!Objects.requireNonNull(name).matches("[A-Z][A-Za-z0-9]{1,31}")) throw new IllegalArgumentException("name: a capitalised word, such as Animus");
         if (!Objects.requireNonNull(tokenPrefix).matches("[a-z]{2,8}_")) throw new IllegalArgumentException("tokenPrefix: lower-case letters and _, such as anm_");

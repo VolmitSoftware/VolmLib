@@ -230,11 +230,12 @@ public final class EditorTokens<S> {
             Instant now = now();
             if (!now.isBefore(token.expires())) throw expiredToken();
             Instant slid = now.plus(token.lifetime());
-            used = token.used(now, slid.isAfter(token.expires()) ? slid : token.expires());
+            used = token.used(now, slid);
             tokens.put(id, used);
             Duration step = token.lifetime().dividedBy(4);
             if (step.compareTo(SLIDE_WRITE) > 0) step = SLIDE_WRITE;
-            if (slid.isAfter(stored.getOrDefault(id, token.expires()).plus(step))) snapshot = snapshot();
+            // Either way: a clock that ran ahead leaves an expiry far too late.
+            if (Duration.between(stored.getOrDefault(id, token.expires()), slid).abs().compareTo(step) > 0) snapshot = snapshot();
         }
         if (snapshot != null) {
             try { write(snapshot); }
@@ -243,11 +244,12 @@ public final class EditorTokens<S> {
         return used;
     }
 
-    /** Refuses a token revoked or expired since its request was authenticated, as work queued for it starts. */
-    public synchronized void stillValid(String tokenId) throws EditorRefusal {
+    /** The token as it is now, as work queued for it starts; refuses one revoked or expired since its request was authenticated. */
+    public synchronized Token<S> stillValid(String tokenId) throws EditorRefusal {
         Token<S> token = tokens.get(tokenId);
         if (token == null) throw revokedToken();
         if (!now().isBefore(token.expires())) throw expiredToken();
+        return token;
     }
 
     /** Accepts a counted request's counter, which must exceed every earlier one for the token, and stores it before the request runs. */
@@ -272,7 +274,7 @@ public final class EditorTokens<S> {
         Snapshot snapshot;
         synchronized (this) {
             Token<S> token = tokens.get(tokenId);
-            if (token == null || token.adminChecked().plus(Duration.ofHours(1)).isAfter(now())) return;
+            if (token == null || Duration.between(token.adminChecked(), now()).abs().compareTo(Duration.ofHours(1)) < 0) return;
             tokens.put(tokenId, token.checked(now()));
             snapshot = snapshot();
         }
@@ -383,6 +385,8 @@ public final class EditorTokens<S> {
     private void prunePairings() {
         Instant now = now();
         // Expired and closed links stay an hour so a late browser learns what happened instead of that the link never existed.
+        Instant latest = now.plus(PAIRING_LIFETIME);
+        pairings.replaceAll((String id, Pending<S> pending) -> pending.expires().isAfter(latest) ? new Pending<>(pending.secretHash(), latest, pending.grant()) : pending);
         pairings.values().removeIf((Pending<S> pending) -> now.isAfter(pending.expires().plus(Duration.ofHours(1))));
         closed.values().removeIf((Closed done) -> now.isAfter(done.expires().plus(Duration.ofHours(1))));
     }

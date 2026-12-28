@@ -31,6 +31,7 @@ import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
@@ -38,6 +39,7 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Pattern;
 
@@ -59,7 +61,8 @@ public final class EditorRelayClient implements AutoCloseable {
     private static final Pattern NONCE = Pattern.compile("[A-Za-z0-9_-]{43}");
     /** Keeps null members: documents carry them on purpose, such as an emptied slot's {@code "item": null}. */
     private static final Gson GSON = new GsonBuilder().serializeNulls().disableHtmlEscaping().create();
-    private static final int MAX_QUEUED_FRAMES = 1024;
+    /** What waits for the relay when the server stops, such as {@code server-stopping} for every stream, gets this long. */
+    private static final Duration LAST_FRAMES = Duration.ofSeconds(2);
     private static final long MAX_ID = 9007199254740991L;
 
     private final EditorProduct product;
@@ -140,7 +143,12 @@ public final class EditorRelayClient implements AutoCloseable {
             connection = current;
             current = null;
         }
-        if (connection != null) connection.end(true);
+        if (connection != null) {
+            try { connection.outbox.finish().get(LAST_FRAMES.toMillis(), TimeUnit.MILLISECONDS); }
+            catch (ExecutionException | TimeoutException late) { /* The relay takes nothing any more. */ }
+            catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); }
+            connection.end(true);
+        }
         scheduler.shutdown();
         try { scheduler.awaitTermination(2, TimeUnit.SECONDS); }
         catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); }
@@ -171,7 +179,7 @@ public final class EditorRelayClient implements AutoCloseable {
         }
     }
 
-    private static String reason(Throwable failure) {
+    static String reason(Throwable failure) {
         Throwable cause = failure.getCause() != null ? failure.getCause() : failure;
         return cause.getClass().getSimpleName() + (cause.getMessage() == null ? "" : ": " + cause.getMessage());
     }
@@ -179,7 +187,7 @@ public final class EditorRelayClient implements AutoCloseable {
     /** One WebSocket to the relay, from open to close. */
     private final class Connection implements WebSocket.Listener {
         private final StringBuilder text = new StringBuilder();
-        private final ArrayDeque<String> outbound = new ArrayDeque<>();
+        private final RelayOutbox outbox = new RelayOutbox(scheduler, (String frame) -> socket().sendText(frame, true), this::fail);
         private final Map<Long, Route> routes = new ConcurrentHashMap<>();
         private final AtomicInteger active = new AtomicInteger();
         private volatile WebSocket socket;
@@ -187,7 +195,6 @@ public final class EditorRelayClient implements AutoCloseable {
         private volatile long lastSeen = System.nanoTime();
         private long lastPing = System.nanoTime();
         private boolean pinging;
-        private boolean sending;
         private boolean ended;
         private ScheduledFuture<?> watchdog;
 
@@ -369,7 +376,7 @@ public final class EditorRelayClient implements AutoCloseable {
                 } else {
                     answered = handler.handle(request).whenComplete((EditorResponse response, Throwable failure) -> route.answer(failure != null ? internal(failure) : response, false));
                 }
-            } catch (RuntimeException failure) {
+            } catch (RuntimeException | Error failure) {
                 route.answer(internal(failure), false);
                 answered = CompletableFuture.completedFuture(null);
             }
@@ -413,37 +420,13 @@ public final class EditorRelayClient implements AutoCloseable {
         /** Queues one frame; false when it is over the frame limit. */
         private boolean send(JsonObject frame) {
             String encoded = GSON.toJson(frame);
-            if (encoded.getBytes(StandardCharsets.UTF_8).length > settings.frameBytes()) return false;
-            synchronized (this) {
-                if (ended) return true;
-                if (outbound.size() >= MAX_QUEUED_FRAMES) {
-                    scheduler.execute(() -> fail("send queue full"));
-                    return true;
-                }
-                outbound.add(encoded);
-                if (sending) return true;
-                sending = true;
-            }
-            scheduler.execute(this::pump);
+            int size = encoded.getBytes(StandardCharsets.UTF_8).length;
+            if (size > settings.frameBytes()) return false;
+            outbox.add(encoded, size);
             return true;
         }
 
-        private void pump() {
-            String next;
-            synchronized (this) {
-                next = ended ? null : outbound.poll();
-                if (next == null) {
-                    sending = false;
-                    return;
-                }
-            }
-            WebSocket target = socket;
-            if (target == null) return;
-            target.sendText(next, true).whenCompleteAsync((WebSocket sent, Throwable failure) -> {
-                if (failure != null) fail("send failed: " + reason(failure));
-                else pump();
-            }, scheduler);
-        }
+        private WebSocket socket() { return socket; }
 
         private void fail(String why) {
             if (!end(false)) return;
@@ -469,7 +452,7 @@ public final class EditorRelayClient implements AutoCloseable {
             synchronized (this) {
                 if (ended) return false;
                 ended = true;
-                outbound.clear();
+                outbox.clear();
                 open = new ArrayList<>(routes.values());
                 routes.clear();
             }
