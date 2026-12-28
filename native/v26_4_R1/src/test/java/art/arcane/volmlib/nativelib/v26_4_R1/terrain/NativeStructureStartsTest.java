@@ -1,8 +1,11 @@
 package art.arcane.volmlib.nativelib.v26_4_R1.terrain;
 
+import net.minecraft.SharedConstants;
+import net.minecraft.server.Bootstrap;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.levelgen.structure.Structure;
 import net.minecraft.world.level.levelgen.structure.StructureStart;
+import org.junit.BeforeClass;
 import org.junit.Test;
 
 import java.util.Map;
@@ -14,6 +17,12 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 public class NativeStructureStartsTest {
+    @BeforeClass
+    public static void bootstrap() {
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
+    }
+
     @Test
     public void removingAStartLeavesTheChunkWithoutThatStructure() {
         ChunkAccess chunk = mock(ChunkAccess.class);
