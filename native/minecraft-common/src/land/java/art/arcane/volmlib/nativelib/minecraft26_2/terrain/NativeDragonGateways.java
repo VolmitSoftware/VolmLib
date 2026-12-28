@@ -57,7 +57,7 @@ public final class NativeDragonGateways {
                     waiting = true;
                     level.getChunkSource().addTicketWithRadius(TicketType.PORTAL, new ChunkPos(place.getX() >> 4, place.getZ() >> 4), 1);
                 }
-            } else if (!level.getBlockState(place).is(Blocks.END_GATEWAY)) {
+            } else if (level.getBlockState(place).getBlock() != Blocks.END_GATEWAY) {
                 missing.add(place);
             }
         }
