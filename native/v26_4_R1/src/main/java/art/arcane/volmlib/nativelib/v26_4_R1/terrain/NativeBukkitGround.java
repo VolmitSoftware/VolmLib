@@ -8,7 +8,6 @@ import art.arcane.volmlib.nativelib.terrain.NativeTerrainAccess;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.biome.BiomeManager;
-import net.minecraft.world.level.biome.CachedChunkBiomeResolver;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkAccess;
@@ -40,8 +39,7 @@ final class NativeBukkitGround extends NativeReplacedGround implements NativeTer
     @Override
     protected ChunkAccess createBiomes(NativeBiomeCells.Source cells) {
         NativePrivateChunk chunk = new NativePrivateChunk(level, position, null);
-        chunk.fillBiomes(new CachedChunkBiomeResolver(chunk, cells::at,
-                BiomeManager.obfuscateSeed(level.getChunkSource().randomState().seed())));
+        QuickBiomeUpscale.fill(chunk, cells::at, BiomeManager.obfuscateSeed(level.getChunkSource().randomState().seed()), null);
         return chunk;
     }
 

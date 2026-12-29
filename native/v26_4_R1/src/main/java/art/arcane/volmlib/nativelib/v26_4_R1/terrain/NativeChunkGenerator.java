@@ -100,8 +100,10 @@ import net.minecraft.world.level.StructureManager;
 import net.minecraft.world.level.WorldGenLevel;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.BiomeGenerationSettings;
+import net.minecraft.world.level.biome.BiomeManager;
 import net.minecraft.world.level.biome.BiomeSource;
 import net.minecraft.world.level.biome.MobSpawnSettings;
+import net.minecraft.world.level.biome.NoiseBiomeResolver;
 import net.minecraft.world.level.levelgen.GenerationStep;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.LegacyRandomSource;
@@ -417,6 +419,14 @@ public class NativeChunkGenerator<C, D, P extends StructureStartPlan, O extends 
     @Override
     public CompletableFuture<ChunkAccess> createNoiseBiomes(RandomState randomstate, Blender blender, ProtoChunk protoChunk, PalettedContainerFactory containerFactory) {
         return terrainPipeline.createNoiseBiomes(protoChunk, containerFactory);
+    }
+
+    @Override
+    public CompletableFuture<ChunkAccess> createBiomes(NoiseBiomeResolver noiseBiomeResolver, RandomState randomState, ChunkAccess protoChunk) {
+        return CompletableFuture.supplyAsync(() -> {
+            QuickBiomeUpscale.fill(protoChunk, noiseBiomeResolver, BiomeManager.obfuscateSeed(randomState.seed()), biomePolicy);
+            return protoChunk;
+        }, Runnable::run);
     }
 
     @Override

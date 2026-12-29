@@ -24,6 +24,17 @@ public interface NativeBiomeSourcePolicy<H> {
 
     VisibleResolver<H> visibleResolver();
 
+    /**
+     * Optional batch of mixed biome interpolation cells. Each consecutive x,y,z triple
+     * gives a lower corner in quart coordinates. Write 64 corner selections per cell
+     * at x * 16 + z * 4 + y. Corner bits are X=4, Y=2, Z=1. Use 8 to request an
+     * individual double-precision comparison. False leaves the entire batch to the game adapter.
+     * Neither array may be retained after return.
+     */
+    default boolean selectBiomeCorners(long zoomSeed, int[] cells, int count, byte[] choices) {
+        return false;
+    }
+
     BiomeLocation<H> findBiomeHorizontal(HorizontalQuery<H> query);
 
     BiomeLocation<H> findClosestBiome3d(ClosestQuery<H> query);

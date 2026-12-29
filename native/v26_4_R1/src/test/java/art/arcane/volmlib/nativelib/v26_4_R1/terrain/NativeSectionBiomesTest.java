@@ -1,6 +1,11 @@
 package art.arcane.volmlib.nativelib.v26_4_R1.terrain;
 
+import art.arcane.volmlib.nativelib.terrain.NativeBiomeSourcePolicy;
 import com.mojang.serialization.Lifecycle;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.biome.BiomeResolver;
+import net.minecraft.world.level.biome.CachedChunkBiomeResolver;
+import net.minecraft.world.level.biome.NoiseBiomeResolver;
 import net.minecraft.SharedConstants;
 import net.minecraft.core.Holder;
 import net.minecraft.core.MappedRegistry;
@@ -26,7 +31,10 @@ import java.util.List;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 public class NativeSectionBiomesTest {
@@ -80,6 +88,62 @@ public class NativeSectionBiomesTest {
 
         assertEquals(desert, old.getBiomes().get(LAST, 0, 1));
         assertEquals(plains, old.getBiomes().get(0, 0, 0));
+    }
+
+    @Test
+    public void mixedSectionsMatchTheServerWithAndWithoutDeviceFallback() {
+        checkUpscale(-4537, 4, -18, 0x800000000ffb812eL);
+        checkUpscale(7, -1, 0, 1337L);
+        checkUpscale(-1, -1, -4, Long.MAX_VALUE);
+    }
+
+    private void checkUpscale(int cx, int cz, int sy, long seed) {
+        ChunkAccess chunk = mock(ChunkAccess.class);
+        when(chunk.getPos()).thenReturn(new ChunkPos(cx, cz));
+        when(chunk.getSectionsCount()).thenReturn(4);
+        when(chunk.getMinSectionY()).thenReturn(sy);
+        NoiseBiomeResolver noise = (x, y, z) -> ((x ^ y ^ z) & 1) == 0 || y > sy * 4 + 9 ? plains : desert;
+        BiomeResolver expected = new CachedChunkBiomeResolver(chunk, noise, seed);
+        doAnswer(call -> {
+            BiomeResolver actual = call.getArgument(0);
+            for (int section = 0; section < 4; section++) {
+                int minY = (sy + section) * 16;
+                var ref = expected.fillSection(old.getBiomes(), cx*16, minY, cz*16);
+                var out = actual.fillSection(fresh.getBiomes(), cx*16, minY, cz*16);
+                for (int x = 0; x < 16; x++) {
+                    for (int z = 0; z < 16; z++) {
+                        for (int y = 0; y < 16; y++) {
+                            assertEquals(ref.get(x, y, z), out.get(x, y, z));
+                        }
+                    }
+                }
+            }
+            return null;
+        }).when(chunk).fillBiomes(any(BiomeResolver.class));
+        QuickBiomeUpscale.fill(chunk, noise, seed, null);
+        NativeBiomeSourcePolicy<?> policy = mock(NativeBiomeSourcePolicy.class);
+        when(policy.selectBiomeCorners(eq(seed), any(), anyInt(), any())).thenAnswer(call -> {
+            int[] cells = call.getArgument(1);
+            int count = call.getArgument(2);
+            byte[] choices = call.getArgument(3);
+            for (int i = 0; i < count * 64; i++) {
+                int at = i / 64 * 3;
+                int x = cells[at], y = cells[at + 1], z = cells[at + 2];
+                int bx = x*4 + 2 + (i >> 4 & 3), by = y*4 + 2 + (i & 3), bz = z*4 + 2 + (i >> 2 & 3);
+                choices[i] = 8;
+                if ((bx >> 4) != cx || (bz >> 4) != cz || by < sy*16 || by >= (sy+4)*16 || i % 13 == 0) continue;
+                Holder<Biome> biome = expected.getBiome(bx, by, bz);
+                for (int c = 0; c < 8; c++) {
+                    if (noise.getNoiseBiome(x + (c >> 2), y + (c >> 1 & 1), z + (c & 1)) == biome) {
+                        choices[i] = (byte) c;
+                        break;
+                    }
+                }
+            }
+            return true;
+        });
+        QuickBiomeUpscale.fill(chunk, noise, seed, policy);
+        verify(policy).selectBiomeCorners(eq(seed), any(), anyInt(), any());
     }
 
     private static Holder<Biome> register(MappedRegistry<Biome> biomes, ResourceKey<Biome> key) {
