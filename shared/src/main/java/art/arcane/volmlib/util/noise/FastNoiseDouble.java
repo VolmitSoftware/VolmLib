@@ -82,6 +82,25 @@ public class FastNoiseDouble {
         return 0;
     }
 
+    /**
+     * Returns the fixed cellular feature-point offsets in the interleaved layout used by
+     * native noise kernels. The tables are immutable, so callers receive a compact copy
+     * without exposing the internal arrays.
+     *
+     * @param threeDimensional true for the 3D table, false for the 2D table
+     * @return x/y (or x/y/z) offsets, one feature point per stride
+     */
+    public static double[] cellularOffsets(boolean threeDimensional) {
+        int stride = threeDimensional ? 3 : 2;
+        double[] result = new double[(threeDimensional ? CELL_3D_X.length : CELL_2D_X.length) * stride];
+        for (int index = 0, at = 0; index < result.length / stride; index++) {
+            result[at++] = threeDimensional ? CELL_3D_X[index] : CELL_2D_X[index];
+            result[at++] = threeDimensional ? CELL_3D_Y[index] : CELL_2D_Y[index];
+            if (threeDimensional) result[at++] = CELL_3D_Z[index];
+        }
+        return result;
+    }
+
     static long fastFloor(double f) {
         return (long) Math.floor(f);
     }
